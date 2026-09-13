@@ -24,7 +24,7 @@ Các lệnh khác:
 | `npm run dev` | chạy thử ở máy |
 | `npm run build` | dựng bản chạy thật vào `dist/` |
 | `npm run preview` | xem thử bản đã dựng |
-| `npm test` | chạy toàn bộ 207 bài kiểm thử |
+| `npm test` | chạy toàn bộ 274 bài kiểm thử |
 | `npm run typecheck` | kiểm tra kiểu TypeScript |
 | `npm run songs` | sinh lại các bài có sẵn trong `public/songs/` |
 | `npm run import -- <tệp>` | nạp một bản nhạc mới vào kho bài |
@@ -122,41 +122,68 @@ gõ nhịp, đếm vào, độ "nhìn trước", **lặp một đoạn** (chọn
 
 ---
 
-## Thêm bài mới từ MuseScore
+## Thêm bài mới
 
-> **Lưu ý quan trọng:** MuseScore chặn việc tải bản nhạc tự động từ đường
-> link (máy chủ trả về lỗi 403 cho mọi truy cập không phải trình duyệt), nên
-> **không thể dán URL vào đây là ra bài**. Cách làm dưới đây chỉ mất thêm một
-> bước tải tệp, nhưng đổi lại giữ được **đúng tay trái/tay phải và số ngón tay**
-> mà tác giả bản nhạc đã soạn.
+⚙ **Cài đặt → ＋ Thêm bài** (hoặc nút **＋ THÊM BÀI** ở trang Thư viện) mở hộp thoại
+có **ba cách** đưa bài vào. Bài thêm ở đây được lưu trong trình duyệt của máy đó.
 
-### Bước 1 — Lấy tệp bản nhạc
+### Cách 1 — Từ tệp
 
-Mở bản nhạc trên musescore.com → nút **Download** → chọn **MusicXML** (`.mxl`).
-Nếu không tải được (bản nhạc yêu cầu tài khoản Pro), mở bản nhạc bằng phần mềm
-**MuseScore Studio** (miễn phí) rồi vào **Tệp → Xuất → MusicXML**.
+Kéo thả tệp vào ô, hoặc bấm để chọn. Trang đọc được:
 
-Trang này đọc được: `.mxl`, `.musicxml`, `.xml`, `.mid`, `.midi`, `.json`.
-Nên ưu tiên **MusicXML** vì tệp MIDI không ghi tay nào chơi nốt nào.
+| Đuôi tệp | Là gì | Lấy ở đâu |
+| --- | --- | --- |
+| `.mscz` | tệp MuseScore gốc | bấm **Lưu** trong MuseScore Studio là ra — khỏi phải xuất thêm bước nào |
+| `.mscx` | cũng là tệp MuseScore, chỉ khác là chưa nén | |
+| `.mxl` `.musicxml` `.xml` | MusicXML | musescore.com → **Download → MusicXML**, hoặc **Tệp → Xuất → MusicXML** |
+| `.abc` | ký pháp ABC | thesession.org, abcnotation.com — cả kho dân ca miễn phí |
+| `.mid` `.midi` | MIDI chuẩn | hầu hết phần mềm soạn nhạc |
+| `.json` | bài đã đọc sẵn của chính trang này | nút **⭳ Tải JSON** trong hộp thoại |
 
-### Bước 2 — Cách A: kéo thả ngay trên trang (nhanh nhất)
+Nên ưu tiên `.mscz` hoặc MusicXML: tệp MIDI không ghi **tay nào chơi nốt nào**, cũng
+không ghi số ngón tay, nên trang phải tự đoán.
 
-⚙ **Cài đặt → ＋ Thêm bài từ MuseScore** → kéo tệp vào → xem thử → **Thêm vào
-danh sách và chơi**. Bài được lưu trong trình duyệt của máy đó.
+### Cách 2 — Từ link
 
-### Bước 2 — Cách B: nạp thẳng vào kho bài của trang
+Dán link trỏ **thẳng tới tệp** bản nhạc. Link trang GitHub, Gist, Dropbox và Google
+Drive được tự đổi sang link tải thật.
 
-Dùng cách này nếu muốn bài xuất hiện sẵn cho mọi người vào trang:
+> **musescore.com thì không tải được** — máy chủ của họ trả lỗi 403 cho mọi truy cập
+> không phải trình duyệt của chính họ. Nhiều trang khác cũng không cho trang lạ đọc
+> tệp của mình (CORS). Gặp trường hợp đó thì tải tệp về máy rồi dùng **Cách 1** —
+> hộp thoại nói rõ khi nào là lỗi loại này.
+
+### Cách 3 — Dán nội dung
+
+Dán thẳng **ký pháp ABC**, MusicXML, `.mscx` hay JSON vào ô; trang tự nhận ra là loại
+nào. Tiện nhất là ABC, vì cả bài chỉ vài dòng chữ:
+
+```
+X:1
+T:Kìa con bướm vàng
+M:4/4
+L:1/4
+Q:1/4=96
+K:C
+C D E C | C D E C | E F G2 | E F G2 |
+```
+
+Bấm **Điền ví dụ ABC** trong hộp thoại để thấy ngay ví dụ này.
+
+### Nạp thẳng vào kho bài của trang
+
+Dùng cách này khi muốn bài hiện sẵn cho mọi người vào trang, chứ không chỉ nằm trong
+một máy:
 
 ```bash
-npm run import -- ~/Downloads/ban-nhac.mxl \
+npm run import -- ~/Downloads/ban-nhac.mscz \
   --title "Tên bài" \
   --level 2 \
   --source "https://musescore.com/user/71271952/scores/13820440"
 ```
 
 Lệnh này ghi `public/songs/<mã-bài>.json` và cập nhật `public/songs/index.json`.
-Các tuỳ chọn khác:
+Nó nhận cùng những đuôi tệp kể trên. Các tuỳ chọn khác:
 
 | Tuỳ chọn | Việc |
 | --- | --- |
@@ -167,8 +194,11 @@ Các tuỳ chọn khác:
 | `--no-repeats` | **không** trải dấu nhắc lại |
 | `--dry` | chỉ in kết quả, không ghi tệp |
 
-Trình đọc MusicXML xử lý: nhịp lấy đà, hợp âm, dấu nối, dấu nhắc lại + khung 1/khung 2,
-`backup`/`forward` nhiều bè, đổi tempo giữa bài, số ngón tay, và tách tay theo khuông nhạc.
+Bộ đọc nào cũng đi qua cùng một đoạn ghép bài, nên đều xử lý: nhịp lấy đà, hợp âm,
+dấu nối (kể cả nối qua vạch nhịp), dấu nhắc lại + khung 1/khung 2, chùm ba, đổi tempo
+giữa bài, số ngón tay, và tách tay trái/tay phải theo khuông nhạc. Riêng ABC còn đọc
+dấu hoá theo giọng và điệu thức, dấu hoá tạm thời trong ô nhịp, nhịp lệch `A>B`, và
+hai bè `V:1` / `V:2` (bè 1 tay phải, bè 2 tay trái).
 
 ---
 
@@ -199,14 +229,16 @@ Bộ sinh sẽ **báo lỗi nếu một ô nhịp thiếu hoặc thừa phách**
 npm test
 ```
 
-- `scripts/selftest.ts` — 117 phép thử phần lõi: hình học phím đàn, đổi phách↔giây,
-  cả ba chế độ chơi, lặp đoạn, gõ nhịp, đổi tốc độ, đọc MusicXML (kể cả dấu nhắc lại
-  và dấu nối), đọc tệp MIDI, và kiểm tra mọi bài trong `public/songs/`.
-- `scripts/uitest.ts` — 90 phép thử **cả giao diện thật** trong DOM giả (jsdom):
+- `scripts/selftest.ts` — 174 phép thử phần lõi: hình học phím đàn, đổi phách↔giây,
+  cả ba chế độ chơi, lặp đoạn, gõ nhịp, đổi tốc độ, đọc MusicXML / MuseScore / ABC /
+  MIDI (kể cả dấu nhắc lại, khung 1-2, dấu nối, chùm ba, nhịp lấy đà), giải nén
+  `.mscz`, đổi link xem thành link tải, và kiểm tra mọi bài trong `public/songs/`.
+- `scripts/uitest.ts` — 100 phép thử **cả giao diện thật** trong DOM giả (jsdom):
   mount app, kiểm tra cả bốn trang (số liệu phải khớp kho bài thật), tìm và lọc
   ở Thư viện, đếm bài từng chặng ở Lộ trình, đi qua lại giữa các trang, đổi
   khuông nhạc ↔ nốt rơi, dịch giọng, vẽ canvas, bấm nút, gõ phím, bấm chuột lên
-  phím đàn, mở/đóng hộp thoại, chạy 600 khung hình liên tục và bắt mọi lỗi lúc chạy.
+  phím đàn, mở/đóng hộp thoại, thêm hẳn một bài mới bằng cách dán ký pháp ABC, chạy
+  600 khung hình liên tục và bắt mọi lỗi lúc chạy.
 
 Cả hai chạy tự động trên GitHub Actions ở mỗi lần push.
 
@@ -261,9 +293,12 @@ src/
   music/
     notes.ts           tên nốt, phím đen/trắng
     layout.ts          hình học bàn phím — dùng chung cho vẽ và cho việc bấm
-    musicxml.ts        đọc MusicXML
+    musicxml.ts        đọc MusicXML (và phần ghép bài dùng chung cho mọi bộ đọc)
+    mscz.ts            đọc tệp MuseScore gốc (.mscz / .mscx)
+    abc.ts             đọc ký pháp ABC
     midiFile.ts        đọc tệp MIDI chuẩn
-    importSong.ts      gộp đầu vào, giải nén .mxl, kiểm tra hợp lệ
+    importSong.ts      đoán định dạng, giải nén .mxl/.mscz, kiểm tra hợp lệ
+    fetchScore.ts      tải bản nhạc từ link, đổi link xem thành link tải
   input/
     webmidi.ts         đàn piano điện qua Web MIDI
     keymap.ts          bàn phím máy tính
@@ -276,7 +311,7 @@ src/
     Sheet.tsx          khuông nhạc (SVG) cho cách nhìn "Bản nhạc"
     Controls.tsx       thanh điều khiển + bảng cài đặt
     SongPicker.tsx     chọn bài
-    ImportDialog.tsx   thêm bài từ MuseScore
+    ImportDialog.tsx   thêm bài: từ tệp, từ link, hoặc dán nội dung
     HelpDialog.tsx     hướng dẫn
 public/songs/          kho bài (JSON) + index.json
 scripts/               sinh bài mẫu, nạp bản nhạc, kiểm thử

@@ -16,7 +16,11 @@ import { Timeline } from '../src/engine/timeline'
 import { Player } from '../src/engine/player'
 import { parseMusicXml, slugify } from '../src/music/musicxml'
 import { midiToSong, parseMidiFile } from '../src/music/midiFile'
-import { validateSong } from '../src/music/importSong'
+import { parseAbc } from '../src/music/abc'
+import { parseMscx } from '../src/music/mscz'
+import { extractZipScore, looksLikeAbc, validateSong } from '../src/music/importSong'
+import { nameFromUrl, normalizeScoreUrl } from '../src/music/fetchScore'
+import { strToU8, zipSync } from 'fflate'
 import type { PianoSynth } from '../src/audio/piano'
 import type { Metronome } from '../src/audio/metronome'
 import type { Settings, Song, SongIndexEntry } from '../src/types'
@@ -588,6 +592,314 @@ suite('Doc tep MIDI')
   run(p)
   ok(p.finished, 'choi het bai MIDI')
   eq(synth.ons.length, 4, 'phat du 4 not')
+}
+
+// ------------------------------------------------------------------ ky phap ABC
+
+suite('Doc ky phap ABC')
+{
+  const basic = parseAbc(`X:1
+T:Bai thu ABC
+C:Nguoi soan
+M:4/4
+L:1/4
+Q:1/4=96
+K:G
+G A B c | F =F ^C C |`)
+
+  eq(basic.song.title, 'Bai thu ABC', 'lay ten bai tu T:')
+  eq(basic.song.artist, 'Nguoi soan', 'lay nguoi soan tu C:')
+  eq(basic.song.bpm, 96, 'doc tempo Q:1/4=96')
+  eq(basic.song.timeSignature, [4, 4], 'so chi nhip 4/4 tu M:')
+  eq(basic.song.measures, [0, 4, 8], 'chia 2 o nhip 4 phach')
+  eq(basic.warnings.length, 0, 'khong co canh bao')
+  eq(
+    basic.song.notes.map((n) => [n.t, n.d, n.m]),
+    [
+      [0, 1, 67],
+      [1, 1, 69],
+      [2, 1, 71],
+      [3, 1, 72],
+      [4, 1, 66],
+      [5, 1, 65],
+      [6, 1, 61],
+      [7, 1, 61],
+    ],
+    'cao do: chu thuong len mot quang tam, F# theo giong Sol, =F huy dau hoa, ^C giu den het o nhip',
+  )
+
+  // Truong do: nhip lech, chum ba, hop am, dau noi
+  const rhythm = parseAbc(`X:1
+T:Nhip
+M:4/4
+L:1/8
+K:C
+C>D E2 (3FGA [CEG]2 | C4- | C4 |`)
+  const rn = rhythm.song.notes
+  eq([rn[0].t, rn[0].d, rn[0].m], [0, 0.75, 60], 'nhip lech: not truoc dai gap ruoi')
+  eq([rn[1].t, rn[1].d, rn[1].m], [0.75, 0.25, 62], 'nhip lech: not sau ngan mot nua')
+  eq([rn[2].t, rn[2].d, rn[2].m], [1, 1, 64], 'E2 = 2 don vi = 1 phach den')
+  near(rn[3].d, 1 / 3, 'chum ba: moi not 1/3 phach')
+  eq(
+    rn.slice(6, 9).map((n) => [n.t, n.d, n.m]),
+    [
+      [3, 1, 60],
+      [3, 1, 64],
+      [3, 1, 67],
+    ],
+    'hop am [CEG] cung bat mot luc',
+  )
+  eq(rn.length, 10, 'dau noi gop 2 not thanh 1')
+  eq([rn[9].t, rn[9].d, rn[9].m], [4, 4, 60], 'not noi dai qua vach nhip thanh 4 phach')
+
+  // Nhac lai + khung 1 / khung 2
+  const rep = parseAbc(`X:1
+T:Nhac lai
+M:2/4
+L:1/4
+K:C
+|: C D |1 E F :|2 G A |]`)
+  eq(
+    rep.song.notes.map((n) => n.m),
+    [60, 62, 64, 65, 60, 62, 67, 69],
+    'trai dau nhac lai: lan 1 vao khung 1, lan 2 vao khung 2',
+  )
+  eq(rep.song.timeSignature, [2, 4], 'so chi nhip 2/4')
+  eq(
+    parseAbc(`X:1
+M:2/4
+L:1/4
+K:C
+|: C D |1 E F :|2 G A |]`, { expandRepeats: false }).song.notes.map((n) => n.m),
+    [60, 62, 64, 65, 67, 69],
+    'tat che do trai thi giu nguyen o nhip',
+  )
+
+  // Hai be: be 1 = tay phai, be 2 = tay trai
+  const duo = parseAbc(`X:1
+T:Hai be
+M:4/4
+L:1/4
+K:C
+V:1
+C D E F |
+V:2
+C,4 |`)
+  eq(
+    duo.song.notes.map((n) => [n.m, n.h]),
+    [
+      [48, 'L'],
+      [60, 'R'],
+      [62, 'R'],
+      [64, 'R'],
+      [65, 'R'],
+    ],
+    'be 1 sang tay phai, be 2 sang tay trai',
+  )
+
+  // Giong va dieu thuc
+  eq(parseAbc('X:1\nL:1/4\nK:F\nB |').song.notes[0].m, 70, 'giong Fa: B thanh Si giang')
+  eq(parseAbc('X:1\nL:1/4\nK:Am\nC F |').song.notes.map((n) => n.m), [60, 65], 'giong La thu khong co dau hoa')
+  eq(parseAbc('X:1\nL:1/4\nK:Dmix\nF c |').song.notes.map((n) => n.m), [66, 72], 'dieu Mixolydian tren Re: chi mot dau thang')
+
+  // Lang va o nhip lay da
+  const pickup = parseAbc(`X:1
+M:4/4
+L:1/4
+K:C
+G | C z E z |`)
+  eq(pickup.song.measures, [0, 1, 5], 'o nhip lay da 1 phach')
+  eq(pickup.song.notes.map((n) => [n.t, n.m]), [[0, 67], [1, 60], [3, 64]], 'dau lang day cho khong sinh not')
+
+  eq(parseAbc('X:1\nL:1/4\nK:C\nC |').song.bpm, 100, 'khong ghi Q: thi lay 100 bpm')
+
+  let threw = ''
+  try {
+    parseAbc('X:1\nT:Rong\nK:C\n')
+  } catch (e) {
+    threw = (e as Error).message
+  }
+  ok(threw.length > 0, 'tep ABC khong co not thi bao loi ro rang', threw)
+
+  ok(looksLikeAbc('X:1\nT:A\nK:C\nC D |'), 'nhan ra tep ABC')
+  ok(!looksLikeAbc('<?xml version="1.0"?><score-partwise/>'), 'khong nham XML la ABC')
+  ok(!looksLikeAbc('{"id":"a"}'), 'khong nham JSON la ABC')
+}
+
+// ------------------------------------------------------------ tep MuseScore
+
+suite('Doc tep MuseScore (.mscx / .mscz)')
+{
+  const MSCX = `<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="4.20">
+  <Score>
+    <metaTag name="workTitle">Bài MuseScore thử</metaTag>
+    <metaTag name="composer">Người soạn</metaTag>
+    <Part><Staff id="1"/><Staff id="2"/></Part>
+    <Staff id="1">
+      <Measure len="1/4">
+        <voice>
+          <TimeSig><sigN>4</sigN><sigD>4</sigD></TimeSig>
+          <Tempo><tempo>1.5</tempo></Tempo>
+          <Chord><durationType>quarter</durationType>
+            <Note><pitch>67</pitch><Fingering><text>5</text></Fingering></Note></Chord>
+        </voice>
+      </Measure>
+      <Measure>
+        <voice>
+          <Chord><durationType>quarter</durationType>
+            <Note><pitch>60</pitch><Fingering><text>1</text></Fingering></Note></Chord>
+          <Chord><durationType>quarter</durationType><Note><pitch>64</pitch></Note></Chord>
+          <Chord><durationType>half</durationType><Note><pitch>67</pitch></Note></Chord>
+        </voice>
+      </Measure>
+      <Measure>
+        <voice>
+          <Chord><dots>1</dots><durationType>quarter</durationType><Note><pitch>72</pitch></Note></Chord>
+          <Chord><durationType>eighth</durationType><Note><pitch>71</pitch></Note></Chord>
+          <Tuplet><normalNotes>2</normalNotes><actualNotes>3</actualNotes></Tuplet>
+          <Chord><durationType>eighth</durationType><Note><pitch>69</pitch></Note></Chord>
+          <Chord><durationType>eighth</durationType><Note><pitch>67</pitch></Note></Chord>
+          <Chord><durationType>eighth</durationType><Note><pitch>65</pitch></Note></Chord>
+          <endTuplet/>
+          <Rest><durationType>quarter</durationType></Rest>
+        </voice>
+      </Measure>
+    </Staff>
+    <Staff id="2">
+      <Measure len="1/4"><voice><Rest><durationType>quarter</durationType></Rest></voice></Measure>
+      <Measure><voice><Chord><durationType>whole</durationType><Note><pitch>48</pitch></Note></Chord></voice></Measure>
+      <Measure>
+        <voice>
+          <Chord><durationType>half</durationType>
+            <Note><pitch>50</pitch><Spanner type="Tie"><next><location><fractions>1/2</fractions></location></next></Spanner></Note></Chord>
+          <Chord><durationType>half</durationType>
+            <Note><pitch>50</pitch><Spanner type="Tie"><prev><location><fractions>-1/2</fractions></location></prev></Spanner></Note></Chord>
+        </voice>
+      </Measure>
+    </Staff>
+  </Score>
+</museScore>`
+
+  const doc = new DOMParser().parseFromString(MSCX, 'text/xml') as unknown as XEl
+  const { song, warnings } = parseMscx(doc, {})
+
+  eq(song.title, 'Bài MuseScore thử', 'lay ten bai tu metaTag workTitle')
+  eq(song.artist, 'Người soạn', 'lay nguoi soan tu metaTag composer')
+  eq(song.id, 'bai-musescore-thu', 'ma bai bo dau tieng Viet')
+  eq(song.bpm, 90, 'tempo cua MuseScore la phach/giay: 1.5 x 60 = 90 bpm')
+  eq(song.timeSignature, [4, 4], 'so chi nhip 4/4')
+  eq(song.measures, [0, 1, 5, 9], 'o nhip lay da len="1/4" dai 1 phach')
+  eq(warnings.length, 0, 'khong co canh bao')
+  eq(song.notes.length, 11, 'du 11 not sau khi gop dau noi')
+  eq([song.notes[0].m, song.notes[0].f], [67, 5], 'doc duoc so ngon tay')
+  eq(
+    song.notes.filter((n) => n.h === 'L').map((n) => [n.t, n.d, n.m]),
+    [
+      [1, 4, 48],
+      [5, 4, 50],
+    ],
+    'khuong 2 thanh tay trai, dau noi gop 2 not trang thanh 4 phach',
+  )
+  eq([song.notes[6].t, song.notes[6].d, song.notes[6].m], [5, 1.5, 72], 'not den co cham dai 1.5 phach')
+  near(song.notes[8].d, 1 / 3, 'chum ba trong MuseScore: moi not 1/3 phach')
+  ok(validateSong(JSON.parse(JSON.stringify(song))) !== null, 'bai MuseScore qua duoc kiem tra hop le')
+
+  // Nhac lai + khung 1 / khung 2 cua MuseScore
+  const m = (inner: string, attrs = '') => `<Measure ${attrs}><voice>${inner}</voice></Measure>`
+  const whole = (pitch: number) => `<Chord><durationType>whole</durationType><Note><pitch>${pitch}</pitch></Note></Chord>`
+  const volta = (num: number) =>
+    `<Spanner type="Volta"><Volta><endings>${num}</endings></Volta><next><location><measures>1</measures></location></next></Spanner>`
+  const REP = `<museScore version="4.20"><Score>
+    <Part><Staff id="1"/></Part>
+    <Staff id="1">
+      ${m('<TimeSig><sigN>4</sigN><sigD>4</sigD></TimeSig><startRepeat/>' + whole(60))}
+      ${m(volta(1) + whole(62) + '<endRepeat>2</endRepeat>')}
+      ${m(volta(2) + whole(64))}
+    </Staff>
+  </Score></museScore>`
+  const repDoc = new DOMParser().parseFromString(REP, 'text/xml') as unknown as XEl
+  eq(
+    parseMscx(repDoc, {}).song.notes.map((n) => [n.t, n.m]),
+    [
+      [0, 60],
+      [4, 62],
+      [8, 60],
+      [12, 64],
+    ],
+    'trai dau nhac lai + khung 1 / khung 2',
+  )
+  eq(
+    parseMscx(repDoc, { expandRepeats: false }).song.notes.map((n) => [n.t, n.m]),
+    [
+      [0, 60],
+      [4, 62],
+      [8, 64],
+    ],
+    'tat che do trai thi giu nguyen o nhip',
+  )
+  eq(parseMscx(repDoc, { title: 'Ten rieng' }).song.title, 'Ten rieng', 'ten do nguoi dung dat duoc uu tien')
+
+  // .mscz chi la goi zip: lay dung tep .mscx trong do
+  const mscz = zipSync({
+    'META-INF/container.xml':
+      strToU8('<?xml version="1.0"?><container><rootfiles><rootfile full-path="bai.mscx"/></rootfiles></container>'),
+    'bai.mscx': strToU8(MSCX),
+    'Thumbnails/thumbnail.png': strToU8('khong phai ban nhac'),
+  })
+  eq(extractZipScore(mscz), MSCX, 'mo goi .mscz lay dung tep .mscx theo container.xml')
+
+  let threw = ''
+  try {
+    parseMscx(new DOMParser().parseFromString('<score-partwise/>', 'text/xml') as unknown as XEl, {})
+  } catch (e) {
+    threw = (e as Error).message
+  }
+  ok(/MuseScore/.test(threw), 'tep khong phai MuseScore thi bao loi ro rang', threw)
+}
+
+// ---------------------------------------------------------- doi link ban nhac
+
+suite('Doi link ban nhac')
+{
+  eq(
+    normalizeScoreUrl('https://github.com/ai-do/kho-nhac/blob/main/bai/luon.mxl'),
+    'https://raw.githubusercontent.com/ai-do/kho-nhac/main/bai/luon.mxl',
+    'link xem tren GitHub doi thanh link tai thang',
+  )
+  eq(
+    normalizeScoreUrl('https://raw.githubusercontent.com/ai-do/kho-nhac/main/bai/luon.mxl'),
+    'https://raw.githubusercontent.com/ai-do/kho-nhac/main/bai/luon.mxl',
+    'link raw san roi thi giu nguyen',
+  )
+  eq(
+    normalizeScoreUrl('https://gist.github.com/ai-do/0123456789abcdef'),
+    'https://gist.githubusercontent.com/ai-do/0123456789abcdef/raw',
+    'link gist doi thanh ban tho',
+  )
+  ok(
+    normalizeScoreUrl('https://www.dropbox.com/s/abc/bai.mscz?dl=0').startsWith('https://dl.dropboxusercontent.com/s/abc/bai.mscz?dl=1'),
+    'link Dropbox doi sang may chu tai tep',
+  )
+  eq(
+    normalizeScoreUrl('https://drive.google.com/file/d/1AbC/view?usp=sharing'),
+    'https://drive.google.com/uc?export=download&id=1AbC',
+    'link Google Drive doi thanh link tai',
+  )
+  eq(normalizeScoreUrl('  https://vidu.vn/bai.abc  '), 'https://vidu.vn/bai.abc', 'cat khoang trang thua')
+
+  for (const bad of ['bai.mxl', 'ftp://vidu.vn/bai.mxl', '']) {
+    let threw = ''
+    try {
+      normalizeScoreUrl(bad)
+    } catch (e) {
+      threw = (e as Error).message
+    }
+    ok(threw.length > 0, `tu choi link khong hop le: "${bad}"`, threw)
+  }
+
+  eq(nameFromUrl('https://vidu.vn/kho/Bai%20hat.mxl'), 'Bai hat.mxl', 'doan ten tep tu link')
+  eq(nameFromUrl('https://vidu.vn/'), 'ban-nhac', 'link khong co ten tep thi dat ten mac dinh')
 }
 
 // ------------------------------------------------------------------- ket qua

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Modal } from './Modal'
-import { importSongFile } from '../music/importSong'
+import { ACCEPTED_EXTENSIONS, importSongBytes, importSongFile, importSongText } from '../music/importSong'
+import { fetchScore } from '../music/fetchScore'
 import { downloadSongJson } from '../songLibrary'
 import type { Song } from '../types'
 
@@ -9,27 +10,65 @@ export interface ImportDialogProps {
   onImported: (song: Song) => void
 }
 
+/** Ba duong dua bai vao: tep co san, link tren mang, hoac chu dan thang. */
+type Source = 'file' | 'link' | 'text'
+
+const TABS: { key: Source; label: string }[] = [
+  { key: 'file', label: 'TỪ TỆP' },
+  { key: 'link', label: 'TỪ LINK' },
+  { key: 'text', label: 'DÁN NỘI DUNG' },
+]
+
+/** Vi du de phu huynh thay ky phap ABC trong ra sao — chinh la bai "Kìa con bướm vàng". */
+const ABC_SAMPLE = `X:1
+T:Kìa con bướm vàng
+M:4/4
+L:1/4
+Q:1/4=96
+K:C
+C D E C | C D E C | E F G2 | E F G2 |`
+
 export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
+  const [tab, setTab] = useState<Source>('file')
   const [dragOver, setDragOver] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
   const [preview, setPreview] = useState<Song | null>(null)
   const [sourceUrl, setSourceUrl] = useState('')
+  const [linkUrl, setLinkUrl] = useState('')
+  const [pasted, setPasted] = useState('')
   const [expandRepeats, setExpandRepeats] = useState(true)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const handleFile = async (file: File) => {
+  /** Moi lan doc mot nguon moi deu xoa ket qua cu di cho khoi nham. */
+  const run = async (read: () => Promise<{ song: Song; warnings: { message: string }[] }>) => {
+    setBusy(true)
     setError(null)
     setWarnings([])
     setPreview(null)
     try {
-      const res = await importSongFile(file, { source: sourceUrl.trim() || undefined, expandRepeats })
+      const res = await read()
       setPreview(res.song)
       setWarnings(res.warnings.map((w) => w.message))
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
+
+  const opts = () => ({ source: sourceUrl.trim() || undefined, expandRepeats })
+
+  const handleFile = (file: File) => run(() => importSongFile(file, opts()))
+
+  const handleLink = () =>
+    run(async () => {
+      const got = await fetchScore(linkUrl)
+      return importSongBytes(got.bytes, got.name, { ...opts(), source: sourceUrl.trim() || got.url })
+    })
+
+  const handlePaste = () => run(async () => importSongText(pasted, opts()))
 
   const stats = preview
     ? {
@@ -41,20 +80,126 @@ export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
     : null
 
   return (
-    <Modal title="Thêm bài từ MuseScore" onClose={onClose} wide>
-      <ol className="steps">
-        <li>
-          Mở bản nhạc trên MuseScore, tải về dạng <b>MusicXML</b> (.mxl / .musicxml) hoặc <b>MIDI</b> (.mid). Nếu bản nhạc không cho tải, mở
-          nó bằng phần mềm <b>MuseScore Studio</b> rồi chọn <i>Tệp → Xuất → MusicXML</i>.
-        </li>
-        <li>Kéo thả tệp vào ô bên dưới (hoặc bấm để chọn tệp).</li>
-        <li>
-          Bấm <b>Thêm vào danh sách</b> — bài sẽ lưu trong trình duyệt này và chơi được ngay.
-        </li>
-      </ol>
+    <Modal title="Thêm bài mới" onClose={onClose} wide>
+      <div className="seg imp-tabs">
+        {TABS.map((t) => (
+          <button key={t.key} className={`seg-btn ${tab === t.key ? 'is-on' : ''}`} onClick={() => setTab(t.key)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-      <label className="field">
-        <span>Link MuseScore (không bắt buộc, chỉ để ghi nhớ nguồn)</span>
+      {tab === 'file' && (
+        <>
+          <ol className="steps">
+            <li>
+              Tệp của <b>MuseScore Studio</b> (.mscz) kéo thẳng vào được. Bản tải từ musescore.com thì chọn <b>MusicXML</b> (.mxl) hoặc{' '}
+              <b>MIDI</b> (.mid).
+            </li>
+            <li>Kéo thả tệp vào ô bên dưới (hoặc bấm để chọn tệp).</li>
+            <li>
+              Bấm <b>Thêm vào danh sách</b> — bài lưu trong trình duyệt này và chơi được ngay.
+            </li>
+          </ol>
+
+          <div
+            className={`dropzone ${dragOver ? 'is-over' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOver(true)
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragOver(false)
+              const f = e.dataTransfer.files[0]
+              if (f) void handleFile(f)
+            }}
+            onClick={() => fileRef.current?.click()}
+          >
+            <b>Kéo thả tệp vào đây</b>
+            <span>.mscz · .mxl · .musicxml · .abc · .mid · .json</span>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={ACCEPTED_EXTENSIONS}
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) void handleFile(f)
+                e.target.value = ''
+              }}
+            />
+          </div>
+        </>
+      )}
+
+      {tab === 'link' && (
+        <>
+          <ol className="steps">
+            <li>
+              Dán link trỏ <b>thẳng tới tệp</b> bản nhạc (.mscz, .mxl, .musicxml, .abc, .mid) — ví dụ tệp trên GitHub, Dropbox, hay máy chủ
+              của bạn. Link trang GitHub và Dropbox thường tự đổi sang link tải được.
+            </li>
+            <li>
+              <b>MuseScore.com không tải được</b> từ đây — trang đó chặn. Hãy tải tệp về rồi dùng mục “Từ tệp”.
+            </li>
+          </ol>
+
+          <label className="field">
+            <span>Link tệp bản nhạc</span>
+            <input
+              className="imp-url"
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              placeholder="https://.../ban-nhac.mxl"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && linkUrl.trim()) void handleLink()
+              }}
+            />
+          </label>
+          <div className="preview-actions imp-actions">
+            <button className="btn btn-primary" disabled={busy || !linkUrl.trim()} onClick={() => void handleLink()}>
+              {busy ? 'Đang tải…' : 'Tải về và xem thử'}
+            </button>
+          </div>
+        </>
+      )}
+
+      {tab === 'text' && (
+        <>
+          <ol className="steps">
+            <li>
+              Dán <b>ký pháp ABC</b> (kho dân ca miễn phí trên thesession.org, abcnotation.com), hoặc dán thẳng nội dung <b>MusicXML</b> /{' '}
+              <b>.mscx</b> / JSON của trang này.
+            </li>
+            <li>Trang tự nhận ra là loại nào, không cần chọn.</li>
+          </ol>
+
+          <label className="field">
+            <span>Nội dung bản nhạc</span>
+            <textarea
+              className="imp-paste"
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              rows={9}
+              placeholder={ABC_SAMPLE}
+              spellCheck={false}
+            />
+          </label>
+          <div className="preview-actions imp-actions">
+            <button className="btn btn-primary" disabled={busy || !pasted.trim()} onClick={() => void handlePaste()}>
+              {busy ? 'Đang đọc…' : 'Đọc và xem thử'}
+            </button>
+            <button className="btn" onClick={() => setPasted(ABC_SAMPLE)}>
+              Điền ví dụ ABC
+            </button>
+          </div>
+        </>
+      )}
+
+      <label className="field imp-source">
+        <span>Link nguồn (không bắt buộc, chỉ để ghi nhớ lấy bài ở đâu)</span>
         <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://musescore.com/..." />
       </label>
 
@@ -62,36 +207,6 @@ export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
         <input type="checkbox" checked={expandRepeats} onChange={(e) => setExpandRepeats(e.target.checked)} /> Trải dấu nhắc lại thành đầy
         đủ ô nhịp
       </label>
-
-      <div
-        className={`dropzone ${dragOver ? 'is-over' : ''}`}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setDragOver(true)
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDragOver(false)
-          const f = e.dataTransfer.files[0]
-          if (f) void handleFile(f)
-        }}
-        onClick={() => fileRef.current?.click()}
-      >
-        <b>Kéo thả tệp vào đây</b>
-        <span>.mxl · .musicxml · .xml · .mid · .json</span>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".mxl,.musicxml,.xml,.mid,.midi,.json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) void handleFile(f)
-            e.target.value = ''
-          }}
-        />
-      </div>
 
       {error && <div className="banner banner-error">{error}</div>}
       {warnings.length > 0 && (

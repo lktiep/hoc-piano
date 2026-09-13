@@ -705,13 +705,53 @@
   accent-color: var(--color-accent);
 }
 
+/* Ba duong dua bai vao: tep / link / dan chu */
+.imp-tabs {
+  margin-bottom: 16px;
+  width: fit-content;
+}
+.imp-actions {
+  margin-bottom: 4px;
+}
+.imp-source {
+  margin-top: 16px;
+}
+.imp-paste {
+  background: var(--n-100);
+  border: 1px solid var(--line);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+  padding: 10px 11px;
+  resize: vertical;
+  min-height: 150px;
+}
+.imp-paste:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+.imp-paste::placeholder {
+  color: var(--n-500);
+}
+
 .dropzone {
   border: 1px dashed var(--n-400);
   padding: 30px 20px;
+  /* Ten va danh sach duoi tep phai nam hai dong — danh sach nay dai dan theo so dinh dang. */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   text-align: center;
   color: var(--n-600);
   font-size: 13px;
   cursor: pointer;
+}
+.dropzone span {
+  letter-spacing: 0.04em;
 }
 .dropzone:hover,
 .dropzone.is-over {

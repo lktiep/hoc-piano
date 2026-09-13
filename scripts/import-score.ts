@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Nap mot ban nhac (.musicxml / .mxl / .mid / .json) vao kho bai cua trang.
+ * Nap mot ban nhac (.mscz / .musicxml / .mxl / .abc / .mid / .json) vao kho bai.
  *
  *   npm run import -- duong/dan/ban-nhac.mxl --title "Ten bai" --level 2 \
  *       --source "https://musescore.com/user/.../scores/..."
@@ -12,7 +12,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { DOMParser } from '@xmldom/xmldom'
 import { parseMusicXml, slugify } from '../src/music/musicxml'
-import { extractMxl, validateSong } from '../src/music/importSong'
+import { parseMscx } from '../src/music/mscz'
+import { parseAbc } from '../src/music/abc'
+import { extractZipScore, validateSong } from '../src/music/importSong'
 import { midiToSong, parseMidiFile } from '../src/music/midiFile'
 import { Timeline } from '../src/engine/timeline'
 import type { Song, SongIndexEntry } from '../src/types'
@@ -69,7 +71,7 @@ function parseArgs(argv: string[]): Args {
 const args = parseArgs(process.argv.slice(2))
 if (!args.file) {
   console.error(`Cach dung:
-  npm run import -- <tep.musicxml|.mxl|.mid|.json> [tuy chon]
+  npm run import -- <tep.mscz|.musicxml|.mxl|.abc|.mid|.json> [tuy chon]
 
 Tuy chon:
   --title "Ten bai"     dat lai ten bai
@@ -106,13 +108,20 @@ if (ext === '.json') {
   const res = midiToSong(parseMidiFile(ab), { title: fallbackTitle, source: args.source })
   song = res.song
   warnings = res.warnings
-} else {
-  const xml = ext === '.mxl' ? extractMxl(new Uint8Array(buf)) : buf.toString('utf8')
-  const res = parseMusicXml(parseXml(xml), {
+} else if (ext === '.abc') {
+  const res = parseAbc(buf.toString('utf8'), {
     title: args.title,
     source: args.source,
     expandRepeats: !args.noRepeats,
   })
+  song = res.song
+  warnings = res.warnings
+} else {
+  // .mxl va .mscz deu la goi zip; nhin the goc de biet MusicXML hay MuseScore
+  const isZip = buf[0] === 0x50 && buf[1] === 0x4b
+  const xml = isZip ? extractZipScore(new Uint8Array(buf)) : buf.toString('utf8')
+  const opts = { title: args.title, source: args.source, expandRepeats: !args.noRepeats }
+  const res = /<\s*museScore/i.test(xml.slice(0, 4000)) ? parseMscx(parseXml(xml), opts) : parseMusicXml(parseXml(xml), opts)
   song = res.song
   warnings = res.warnings
 }

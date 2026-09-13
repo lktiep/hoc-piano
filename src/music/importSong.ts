@@ -1,8 +1,17 @@
-/** Nhan tep nguoi dung tha vao -> tra ve Song. Ho tro .musicxml .xml .mxl .mid .midi .json */
+/**
+ * Nhan ban nhac nguoi dung dua vao (tep, link, hoac chu dan thang) -> tra ve Song.
+ *
+ * Ho tro: .musicxml .xml .mxl (MusicXML), .mscz .mscx (MuseScore goc),
+ * .abc (ky phap ABC), .mid .midi, va .json cua chinh trang nay.
+ * Khong ro duoi tep thi doan theo noi dung, nen dan chu vao o "Dan noi dung"
+ * cung chay duoc.
+ */
 
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Song } from '../types'
 import { parseMusicXml, slugify } from './musicxml'
+import { parseMscx } from './mscz'
+import { parseAbc } from './abc'
 import { midiToSong, parseMidiFile } from './midiFile'
 import type { XEl } from './xmlutil'
 
@@ -25,8 +34,11 @@ function parseXmlString(xml: string): XEl {
   return doc as unknown as XEl
 }
 
-/** Rut tep MusicXML chinh ra khoi goi .mxl (that ra la mot tep zip). */
-export function extractMxl(data: Uint8Array): string {
+/**
+ * Rut phan XML ra khoi goi zip. Ca .mxl (MusicXML) lan .mscz (MuseScore) deu la
+ * zip va deu co META-INF/container.xml, nen phai mo ra xem ben trong la gi.
+ */
+export function extractZipScore(data: Uint8Array): string {
   const files = unzipSync(data)
   const container = files['META-INF/container.xml']
   if (container) {
@@ -34,9 +46,24 @@ export function extractMxl(data: Uint8Array): string {
     const m = xml.match(/full-path\s*=\s*"([^"]+)"/)
     if (m && files[m[1]]) return strFromU8(files[m[1]])
   }
-  const name = Object.keys(files).find((n) => !n.startsWith('META-INF/') && /\.(musicxml|xml)$/i.test(n))
-  if (!name) throw new Error('Goi .mxl khong chua tep MusicXML nao.')
+  const name = Object.keys(files).find((n) => !n.startsWith('META-INF/') && /\.(musicxml|xml|mscx)$/i.test(n))
+  if (!name) throw new Error('Goi nen khong chua ban nhac nao (.musicxml hoac .mscx).')
   return strFromU8(files[name])
+}
+
+/** Ten cu, giu lai cho ma da dung o noi khac. */
+export const extractMxl = extractZipScore
+
+/** MuseScore hay MusicXML? Nhin the goc la biet. */
+function parseScoreXml(xml: string, opts: ImportOptions, title: string): ImportResult {
+  const doc = parseXmlString(xml)
+  if (/<\s*museScore/i.test(xml.slice(0, 4000))) return parseMscx(doc, { ...opts, title })
+  return parseMusicXml(doc, { ...opts, title })
+}
+
+/** Chu dan vao la ABC hay XML? */
+export function looksLikeAbc(text: string): boolean {
+  return /^[ \t]*X[ \t]*:/m.test(text) && /^[ \t]*K[ \t]*:/m.test(text)
 }
 
 export function validateSong(raw: unknown): Song {
@@ -66,6 +93,46 @@ export function validateSong(raw: unknown): Song {
   }
 }
 
+/** Danh sach duoi tep nhan duoc — dung chung cho o keo tha va cho thong bao loi. */
+export const ACCEPTED_EXTENSIONS = '.mxl,.musicxml,.xml,.mscz,.mscx,.abc,.mid,.midi,.json'
+
+/** Nhan mang byte tho (tu tep hoac tu link) -> Song. */
+export function importSongBytes(bytes: Uint8Array, name: string, opts: ImportOptions = {}): ImportResult {
+  const lower = name.toLowerCase()
+  const baseTitle = opts.title || name.replace(/\.[^.]+$/, '') || 'Bai khong ten'
+  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b
+  const isMidi = bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64
+
+  if (isZip) return parseScoreXml(extractZipScore(bytes), opts, baseTitle)
+
+  if (isMidi || lower.endsWith('.mid') || lower.endsWith('.midi')) {
+    const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+    return midiToSong(parseMidiFile(ab), { id: opts.id, title: baseTitle, source: opts.source })
+  }
+
+  const text = new TextDecoder().decode(bytes)
+  return importSongText(text, { ...opts, title: baseTitle })
+}
+
+/** Nhan chu (dan thang vao o nhap, hoac noi dung mot tep chu) -> Song. */
+export function importSongText(raw: string, opts: ImportOptions = {}): ImportResult {
+  const text = raw.trim()
+  if (!text) throw new Error('Chua co noi dung nao de doc.')
+  const title = opts.title || 'Bai khong ten'
+
+  if (text.startsWith('{') || text.startsWith('[')) {
+    const song = validateSong(JSON.parse(text))
+    if (opts.source) song.source = opts.source
+    return { song, warnings: [] }
+  }
+
+  if (looksLikeAbc(text)) return parseAbc(text, opts)
+
+  if (text.startsWith('<') || text.includes('<?xml')) return parseScoreXml(text, opts, title)
+
+  throw new Error('Khong nhan ra dinh dang. Hay dan MusicXML, MuseScore (.mscx) hoac ky phap ABC.')
+}
+
 export async function importSongFile(file: File, opts: ImportOptions = {}): Promise<ImportResult> {
   const name = file.name
   const lower = name.toLowerCase()
@@ -77,29 +144,22 @@ export async function importSongFile(file: File, opts: ImportOptions = {}): Prom
     return { song, warnings: [] }
   }
 
-  if (lower.endsWith('.mid') || lower.endsWith('.midi')) {
-    const parsed = parseMidiFile(await file.arrayBuffer())
-    return midiToSong(parsed, { id: opts.id, title: baseTitle, source: opts.source })
+  if (lower.endsWith('.abc')) {
+    return parseAbc(await file.text(), { ...opts, title: opts.title })
   }
 
-  if (lower.endsWith('.mxl')) {
-    const xml = extractMxl(new Uint8Array(await file.arrayBuffer()))
-    return parseMusicXml(parseXmlString(xml), { ...opts, title: baseTitle })
+  if (lower.endsWith('.musicxml') || lower.endsWith('.xml') || lower.endsWith('.mscx')) {
+    return parseScoreXml(await file.text(), opts, baseTitle)
   }
 
-  if (lower.endsWith('.musicxml') || lower.endsWith('.xml')) {
-    return parseMusicXml(parseXmlString(await file.text()), { ...opts, title: baseTitle })
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  try {
+    return importSongBytes(bytes, name, opts)
+  } catch (e) {
+    const msg = (e as Error).message
+    if (/Khong nhan ra dinh dang/.test(msg)) {
+      throw new Error(`Chua doc duoc tep "${name}". Hay dung ${ACCEPTED_EXTENSIONS.replace(/,/g, ' ')}`)
+    }
+    throw e
   }
-
-  // Khong ro duoi tep -> doan theo noi dung
-  const buf = new Uint8Array(await file.arrayBuffer())
-  if (buf[0] === 0x50 && buf[1] === 0x4b) {
-    const xml = extractMxl(buf)
-    return parseMusicXml(parseXmlString(xml), { ...opts, title: baseTitle })
-  }
-  if (buf[0] === 0x4d && buf[1] === 0x54 && buf[2] === 0x68 && buf[3] === 0x64) {
-    const parsed = parseMidiFile(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer)
-    return midiToSong(parsed, { id: opts.id, title: baseTitle, source: opts.source })
-  }
-  throw new Error(`Chua ho tro tep "${name}". Hay dung .musicxml, .mxl, .mid hoac .json`)
 }

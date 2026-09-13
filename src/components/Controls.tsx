@@ -384,7 +384,7 @@ export function Controls(props: ControlsProps) {
 
           <div className="panel-row">
             <button className="btn" onClick={props.onOpenImport}>
-              ＋ Thêm bài từ MuseScore
+              ＋ Thêm bài mới
             </button>
             <button className="btn" onClick={() => props.go('library')}>
               Mở thư viện

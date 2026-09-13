@@ -11,7 +11,7 @@ import { attrNum, child, childNum, childText, children, elements, findFirst, tex
 
 const STEP_SEMITONE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 
-interface RawNote {
+export interface RawNote {
   /** vi tri trong o nhip, don vi phach den */
   off: number
   dur: number
@@ -25,7 +25,7 @@ interface RawNote {
   tieStop: boolean
 }
 
-interface PMeasure {
+export interface PMeasure {
   lengthBeats: number
   notes: RawNote[]
   tempos: { off: number; bpm: number }[]

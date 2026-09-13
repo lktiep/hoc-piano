@@ -75,7 +75,7 @@ export function SongPicker({ index, localSongs, currentId, onPick, onDeleteLocal
             </button>
           </li>
         ))}
-        {mine.length === 0 && <li className="empty">Chưa có bài nào. Bấm “Thêm bài” để nạp từ MuseScore.</li>}
+        {mine.length === 0 && <li className="empty">Chưa có bài nào. Bấm “Thêm bài” để nạp từ tệp, từ link, hoặc dán ký pháp ABC.</li>}
       </ul>
     </Modal>
   )

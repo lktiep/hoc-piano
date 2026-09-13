@@ -49,8 +49,9 @@ export function HelpDialog({ onClose, baseC }: { onClose: () => void; baseC: num
       <h3 className="list-head">Thêm bài mới</h3>
       <ul className="help">
         <li>
-          Tải bản nhạc dạng <b>MusicXML</b> (.mxl / .musicxml) hoặc <b>MIDI</b> (.mid) rồi kéo thả vào mục “Thêm bài từ MuseScore”. Bản
-          MusicXML tốt hơn vì giữ được tay trái / tay phải và số ngón tay.
+          Mục “＋ Thêm bài mới” nhận <b>tệp</b> (.mscz của MuseScore, .mxl / .musicxml, .abc, .mid, .json), nhận <b>link</b> trỏ thẳng
+          tới tệp, hoặc <b>nội dung dán thẳng</b> vào ô (ký pháp ABC, MusicXML…). Tệp MuseScore và MusicXML tốt hơn MIDI vì giữ được tay
+          trái / tay phải và số ngón tay.
         </li>
         <li>Bài thêm vào được lưu ngay trong trình duyệt máy này. Bấm ⭳ để tải file JSON nếu muốn đưa vào kho bài chung của trang.</li>
       </ul>
