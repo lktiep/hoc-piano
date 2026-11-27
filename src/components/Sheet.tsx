@@ -4,17 +4,18 @@ import type { Timeline } from '../engine/timeline'
 import type { Hand, LabelStyle, ScoreRest, SongNote } from '../types'
 import { fullVietnameseName, MAX_MIDI, MIN_MIDI, noteName, pitchClass } from '../music/notes'
 
-const STAFF_SPACE = 10
+const STAFF_SPACE = 9.5
 const STAFF_HEIGHT = 4 * STAFF_SPACE
 const STAFF_LEFT = 16
 const BAR_LEFT = 80
 const RIGHT_MARGIN = 16
-const NOTE_INSET = 27
+const NOTE_INSET = 22
+const STEM_OFFSET = 5.4
 const LABEL_WIDTH = 46
 const LABEL_HEIGHT = 21
 const LABEL_ROW = 25
 const DEFAULT_WIDTH = 1180
-const TARGET_BAR_WIDTH = NOTE_INSET * 2 + (LABEL_WIDTH + 4) * 4
+const TARGET_BAR_WIDTH = 254
 const STEP_OF_PC = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
 const SHARP_PC = new Set([1, 3, 6, 8, 10])
 
@@ -173,7 +174,7 @@ const SheetSystem = memo(function SheetSystem({
 }) {
   const showLabels = labels !== 'off'
   const treble = staffBounds(system.hands.R, 14, showLabels, showFingers)
-  const bass = staffBounds(system.hands.L, hands.includes('R') ? treble.bottom + 11 : 14, showLabels, showFingers)
+  const bass = staffBounds(system.hands.L, hands.includes('R') ? treble.bottom + 6 : 14, showLabels, showFingers)
   const firstStaff = hands[0] === 'L' ? bass : treble
   const lastStaff = hands.includes('L') ? bass : treble
   const right = width - RIGHT_MARGIN
@@ -220,8 +221,8 @@ const SheetSystem = memo(function SheetSystem({
                 <line key={x} x1={x} x2={x} y1={top} y2={top + STAFF_HEIGHT} />
               ))}
             </g>
-            <text className="sheet-clef" aria-hidden="true" x={STAFF_LEFT + 4} y={top + (hand === 'R' ? 34 : 23)}
-              fontSize={hand === 'R' ? 55 : 43}>
+            <text className="sheet-clef" aria-hidden="true" x={STAFF_LEFT + 4} y={top + STAFF_SPACE * (hand === 'R' ? 3.4 : 2.3)}
+              fontSize={STAFF_SPACE * (hand === 'R' ? 5.5 : 4.3)}>
               {hand === 'R' ? '𝄞' : '𝄢'}
             </text>
             {Array.from({length: Math.abs(keyFifths ?? 0)}, (_,i) => {
@@ -232,8 +233,8 @@ const SheetSystem = memo(function SheetSystem({
             })}
             {index === 0 && (
               <text className="sheet-meter" x={first.x - 15} textAnchor="middle" aria-label={`Nhịp ${signature[0]}/${signature[1]}`}>
-                <tspan x={first.x - 15} y={top + 17}>{signature[0]}</tspan>
-                <tspan x={first.x - 15} y={top + 37}>{signature[1]}</tspan>
+                <tspan x={first.x - 15} y={top + STAFF_HEIGHT / 2 - 3}>{signature[0]}</tspan>
+                <tspan x={first.x - 15} y={top + STAFF_HEIGHT - 3}>{signature[1]}</tspan>
               </text>
             )}
 
@@ -272,7 +273,7 @@ const SheetSystem = memo(function SheetSystem({
               const bar = system.bars.find(b => r.t >= b.start && r.t < b.end)!
               const x = r.kind === 'measure' ? bar.x + bar.width/2 : noteX(bar,r.t)
               return <g key={r.t} role="img" aria-label={r.kind === 'measure' ? 'Lặng cả ô nhịp' : 'Lặng đen'} fill="currentColor">
-                {r.kind === 'measure' ? <rect x={x-6} y={top+10} width={12} height={5}/> :
+                {r.kind === 'measure' ? <rect x={x-6} y={top+STAFF_SPACE} width={12} height={STAFF_SPACE/2}/> :
                   <path transform={`translate(${x} ${top+5})`} d="M-2 0L5 7L0 15L4 23Q-1 19 -3 22Q-5 25 -1 30Q-9 24 -6 19Q-4 16 0 18L-4 14L1 7Z"/>}
               </g>
             })}
@@ -284,7 +285,7 @@ const SheetSystem = memo(function SheetSystem({
               const dotted = DOTTED.get(p.note.d)
               const duration = dotted ?? p.note.d
               const hollow = duration >= 2
-              const stemX = p.x + (p.stemUp ? 6 : -6)
+              const stemX = p.x + (p.stemUp ? STEM_OFFSET : -STEM_OFFSET)
               const direction = p.stemUp ? -1 : 1
               const stemEnd = p.beamEnd == null ? y + direction * 32 : top + p.beamEnd
               const flags = duration < 0.5 ? 2 : duration < 1 ? 1 : 0
@@ -316,10 +317,10 @@ const SheetSystem = memo(function SheetSystem({
                       return <path key={flag} className="sheet-flag" d={`M ${stemX} ${tip} q 1 ${-direction * 5} 7 ${-direction * 10} q 4 ${-direction * 5} 2 ${-direction * 9}`} />
                     })}
                     {p.beamTo?.beamEnd != null && <line className="sheet-beam" x1={stemX} y1={stemEnd}
-                      x2={p.beamTo.x+(p.stemUp ? 6 : -6)} y2={top+p.beamTo.beamEnd}/>}
+                      x2={p.beamTo.x+(p.stemUp ? STEM_OFFSET : -STEM_OFFSET)} y2={top+p.beamTo.beamEnd}/>}
                     {dotted && <circle className="sheet-dot" cx={p.x + 12} cy={y - (p.y % STAFF_SPACE === 0 ? 4 : 0)} r="1.8" />}
                     <ellipse className={hollow ? 'sheet-head is-open' : 'sheet-head'}
-                      cx={p.x} cy={y} rx="7" ry="4.9" transform={`rotate(-20 ${p.x} ${y})`} />
+                      cx={p.x} cy={y} rx="6.2" ry="4.35" transform={`rotate(-20 ${p.x} ${y})`} />
                     {showFingers && p.note.circled && <g className="sheet-circle-digit" transform={`translate(${p.x},${hand === 'R' ? Math.min(y,stemEnd)-14 : Math.max(y,stemEnd)+14})`}>
                       <circle r="9" fill="#fffef8" stroke="currentColor"/><text textAnchor="middle" y="4" fontSize="12">{p.note.circled}</text>
                     </g>}
