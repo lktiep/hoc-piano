@@ -86,6 +86,8 @@ export function validateSong(raw: unknown): Song {
     timeSignature: Array.isArray(s.timeSignature) && s.timeSignature.length === 2 ? s.timeSignature : [4, 4],
     tempos: s.tempos,
     measures: s.measures,
+    keyFifths: Number.isInteger(s.keyFifths) && Math.abs(s.keyFifths!) <= 7 ? s.keyFifths : undefined,
+    rests: s.rests?.filter(r => r && Number.isFinite(r.t) && r.t >= 0 && r.d > 0 && (r.h === 'L' || r.h === 'R') && (r.kind === 'measure' || r.kind === 'quarter')),
     notes: s.notes,
     level: s.level,
     tags: s.tags,

@@ -8,7 +8,7 @@
  * roi den thanh tien do theo o nhip.
  */
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SiteNav } from './SiteNav'
 import type { Player } from '../engine/player'
 import type { Route } from '../routes'
@@ -70,6 +70,16 @@ function transposeLabel(n: number): string {
 export function Controls(props: ControlsProps) {
   const { song, player, settings, setSettings, totalMeasures, midiStatus, onChanged } = props
   const [openPanel, setOpenPanel] = useState(false)
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia?.('(min-width: 600px) and (max-width: 1440px) and (any-pointer: coarse)')
+    if (!query) return
+    const update = () => setCompact(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  const [expanded, setExpanded] = useState(false)
   const wasPlaying = useRef(false)
 
   const measure = player.currentMeasure()
@@ -102,7 +112,26 @@ export function Controls(props: ControlsProps) {
   }
 
   return (
-    <header className="topbar">
+    <header className={`topbar${expanded ? ' practice-expanded' : ''}`}>
+      {compact && <div className="practice-strip">
+        <button className="btn-play" aria-label={player.playing ? 'Dừng' : 'Chơi'} onClick={() => { player.toggle(); onChanged() }}>
+          {player.playing ? '⏸' : '▶'}
+        </button>
+        <button className="song-btn" onClick={props.onOpenPicker} title="Chọn bài khác">
+          <span className="song-title">{song?.title ?? 'Chọn bài…'}</span>
+          <small>{MODES.find(m => m.value === settings.mode)?.label} · {HANDS.find(h => h.value === settings.hands)?.label}</small>
+        </button>
+        <button className="btn practice-restart" title="Về đầu bài" aria-label="Về đầu bài" onClick={() => { player.reset(); onChanged() }}>⟲</button>
+        <button className={`btn practice-loop ${settings.loop ? 'is-on' : ''}`} aria-pressed={Boolean(settings.loop)}
+          onClick={toggleLoop} title="Lặp 4 ô nhịp">Lặp đoạn</button>
+        <div className="seg">
+          {VIEWS.map(v => <button key={v.value} className={`seg-btn ${settings.view === v.value ? 'is-on' : ''}`}
+            aria-pressed={settings.view === v.value} onClick={() => patch({ view: v.value })}>{v.label}</button>)}
+        </div>
+        <button className="btn" aria-expanded={expanded} aria-controls="practice-tools"
+          onClick={() => setExpanded(value => !value)}>{expanded ? 'Thu gọn ▴' : 'Tùy chỉnh ▾'}</button>
+      </div>}
+      <div id="practice-tools">
       <SiteNav
         current="player"
         go={props.go}
@@ -261,6 +290,8 @@ export function Controls(props: ControlsProps) {
         </div>
       </div>
 
+      </div>
+
       <div className="progress">
         <input
           type="range"
@@ -293,7 +324,7 @@ export function Controls(props: ControlsProps) {
       </div>
 
       {openPanel && (
-        <div className="panel">
+        <div className="panel practice-panel">
           <div className="panel-row">
             <label className="panel-label">TÊN NỐT TRÊN PHÍM</label>
             <div className="seg">

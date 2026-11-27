@@ -902,19 +902,19 @@
 .photo-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
 .photo-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .photo-file:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.photo-preview { margin: 14px 0; }
-.photo-preview summary { color: var(--color-accent); cursor: pointer; font-weight: 700; }
-.photo-preview img {
+.modal-score { width: min(1180px, 100%); max-height: 93dvh; }
+.photo-intake-preview {
   display: block;
   max-width: 100%;
-  max-height: 360px;
-  padding: 6px;
-  margin-top: 8px;
-  background: var(--n-100);
-  border-radius: 9px;
+  max-height: 270px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
-.photo-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0 12px; }
-.photo-options select, .photo-notes input, .photo-notes select {
+.photo-scan-options { margin: 10px 0; }
+.photo-scan-options summary { color: var(--color-accent); font-weight: 700; cursor: pointer; }
+.photo-scan-options .photo-options { margin-top: 10px; }
+.photo-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 0 12px; }
+.photo-options select {
   min-height: 40px;
   width: 100%;
   border-radius: 8px;
@@ -925,14 +925,71 @@
   padding: 6px 8px;
 }
 .photo-review { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
-.photo-review h3 { margin: 0 0 4px; }
+.photo-review h3, .photo-pane h4 { margin: 0; }
+.photo-review > p { margin-top: 4px; }
 .photo-import > .banner { margin-top: 12px; }
-.photo-notes { max-height: 28rem; overflow: auto; margin-bottom: 12px; }
-.photo-notes table { border-collapse: collapse; width: 100%; min-width: 365px; font-size: 13px; }
-.photo-notes :is(th, td) { text-align: left; padding: 5px; border-bottom: 1px solid var(--line); }
-.photo-notes th { position: sticky; top: 0; background: var(--surface); }
+.photo-compare { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 12px; align-items: start; }
+.photo-pane { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.photo-pane-head, .photo-note-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.photo-pane-head small, .photo-note-title span { color: var(--n-700); }
+.photo-original, .photo-compare .sheet-editor { height: clamp(180px, 39dvh, 480px); overflow: auto; }
+.photo-original { background: var(--surface-tint); border-radius: 0 0 11px 11px; }
+.photo-original img { display: block; width: 100%; height: auto; }
+.photo-original.is-zoomed img { width: 180%; max-width: none; }
+.photo-compare .sheet-editor { padding: 8px; border-top: 1px solid var(--line); }
+.sheet-flag { stroke: currentColor; stroke-width: 2.25; fill: none; }
+.sheet-dot { fill: currentColor; }
+.sheet-note.is-editable { cursor: pointer; outline: none; }
+.sheet-note-hit { fill: transparent; }
+.sheet-selection { fill: var(--label-active); stroke: currentColor; stroke-width: 1.5; }
+.sheet-note:is(.is-selected, .is-editable:focus-visible) .sheet-note-label rect { fill: var(--label-active); stroke: currentColor; stroke-width: 1.5; }
+.sheet-place-area { fill: transparent; cursor: crosshair; }
+.sheet-place-area:is(:hover,:focus-visible) { fill: #13745416; outline: none; stroke: #137454; }
+.sheet-editor.is-placing .sheet-note { pointer-events: none; }
+.photo-import .photo-placement { margin: 0; padding: 6px 10px; background: var(--surface-tint); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.photo-note-editor { margin: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--color-bg); }
+.photo-note-editor .photo-options { padding: 0 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.photo-note-editor .photo-actions { margin: 0; padding: 0 10px 10px; }
+.photo-add-bar { margin: 8px 10px; }
+.photo-song-details { margin-top: 12px; }
+@media (max-width: 625px) {
+  .photo-compare { grid-template-columns: minmax(0, 1fr); }
+  .photo-original, .photo-compare .sheet-editor { height: clamp(150px, 32dvh, 300px); }
+  .photo-note-editor .photo-options { grid-template-columns: repeat(2,minmax(0, 1fr)); }
+}
 @media (max-width: 560px) {
   .modal-backdrop { padding: 10px; }
   .modal-body, .modal-head { padding-inline: 12px; }
   .imp-tabs .seg-btn { padding-inline: 8px; }
 }
+
+.practice-strip { display: none; }
+
+@media (min-width: 600px) and (max-width: 1440px) and (any-pointer: coarse) {
+  .practice-strip { display: flex; align-items: center; gap: 12px; padding: 4px var(--pad-x); }
+  .practice-strip .btn-play { width: 44px; height: 44px; flex: none; }
+  .practice-strip .btn, .practice-strip .seg-btn { min-height: 44px; }
+  .practice-strip .song-btn { flex: 1; flex-direction: column; align-items: flex-start; gap: 1px; overflow: hidden; }
+  .practice-strip .song-title { max-width: 100%; font-size: 17px; }
+  .practice-strip small { font-size: 10px; font-weight: 650; color: var(--n-600); }
+  .topbar:not(.practice-expanded) #practice-tools,
+  .topbar:not(.practice-expanded) .practice-panel,
+  .practice-expanded .pl-info, .practice-expanded .pl-bar > .btn-play { display: none; }
+  .practice-expanded { max-height: 72dvh; overflow-y: auto; }
+  .practice-expanded .practice-strip { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+  .topbar .progress { padding-bottom: 3px; min-height: 25px; }
+  .topbar .progress input[type=range] { height: 24px; background: linear-gradient(var(--n-200),var(--n-200)) center / 100% 4px no-repeat; }
+  .stage.is-keys-only { height: clamp(135px, 23dvh, 275px); }
+}
+
+.sheet-beam { stroke: currentColor; stroke-width: 4; stroke-linecap: butt; }
+@media (max-width: 720px) { .practice-strip .practice-loop { display: none; } }
+
+.sheet-editor .sheet-finger { fill: #214ca1; }
+.sheet-editor .sheet-right-hand, .sheet-editor .sheet-left-hand { --note-ink: #182a22; }

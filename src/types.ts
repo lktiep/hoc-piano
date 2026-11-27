@@ -17,6 +17,9 @@ export interface SongNote {
   /** tay trai / tay phai */
   h: Hand
   /** so ngon tay (1 = ngon cai ... 5 = ngon ut), neu ban nhac co ghi */
+  circled?: number
+  beam?: boolean
+  stemUp?: boolean
   f?: number
 }
 
@@ -26,7 +29,11 @@ export interface TempoEvent {
   bpm: number
 }
 
+export interface ScoreRest { t: number; d: number; h: Hand; kind: 'measure' | 'quarter' }
+
 export interface Song {
+  keyFifths?: number
+  rests?: ScoreRest[]
   id: string
   title: string
   /** nhac si / nguoi soan */

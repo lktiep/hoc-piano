@@ -124,7 +124,7 @@ có **bốn cách** đưa bài vào. Bài thêm ở đây được lưu trong tr
 1. Mở **Chụp bản nhạc** ở Trang chủ hoặc **Thêm bài → Từ ảnh**.
 2. Chụp bằng camera hoặc chọn một ảnh JPEG/PNG. Chụp một trang nhạc in rõ, đặt
    camera song song với mặt giấy, để đủ khoá nhạc và năm dòng mỗi khuông.
-3. Chọn khuông khoá Sol, khoá Fa hoặc cặp khuông Sol–Fa, rồi chọn giọng và số chỉ
+3. Để ứng dụng tìm khuông đơn hoặc đôi, hoặc chọn khoá Fa cho khuông đơn tay trái. Chọn giọng và số chỉ
    nhịp. Bấm **Đọc nốt từ ảnh**.
 4. Đối chiếu ảnh và sửa cao độ, tay chơi, phách bắt đầu hoặc độ dài từng nốt. Các
    nốt có cùng phách bắt đầu sẽ rơi đồng thời. Đặt tên và BPM rồi chọn **Lưu và mở bản nhạc** hoặc **Lưu và luyện nốt rơi**. Dùng **Tải JSON** để giữ thêm một bản sao trong Tệp.
@@ -134,7 +134,7 @@ khuông, tìm đầu nốt và quy đổi vị trí sang cao độ. Ảnh chỉ 
 nhập bài và được xử lý trên máy, không cần AI, model hay máy chủ. Bản đầu phù
 hợp với bản in đơn giản, rõ nét. Hãy kiểm tra kỹ nốt móc, hợp âm, dấu lặng, dấu
 hoá tạm thời, dấu nối và đoạn nhắc lại. Có thể chỉnh bản nháp bằng cách thêm,
-sửa hoặc xoá nốt ngay trong bảng. Với bản phức tạp, MusicXML giữ được nhiều
+sửa hoặc xoá nốt trực tiếp trên khuông cạnh ảnh gốc. Với bản phức tạp, MusicXML giữ được nhiều
 thông tin ký âm hơn ảnh chụp.
 
 #### Dùng trên iPad khi không có mạng

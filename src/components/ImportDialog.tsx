@@ -82,7 +82,7 @@ export function ImportDialog({ onClose, onImported, startWithPhoto }: ImportDial
     : null
 
   return (
-    <Modal title="Thêm bài mới" onClose={onClose} wide>
+    <Modal title="Thêm bài mới" onClose={onClose} wide={tab === 'photo' ? 'score' : true}>
       <div className="seg imp-tabs">
         {TABS.map((t) => (
           <button key={t.key} className={`seg-btn ${tab === t.key ? 'is-on' : ''}`} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>

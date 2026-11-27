@@ -77,7 +77,7 @@ function transposeSong(song: Song | null, semitones: number): Song | null {
   }
   const clamped = Math.max(21 - lo, Math.min(108 - hi, semitones))
   if (!clamped) return song
-  return { ...song, notes: song.notes.map((n) => ({ ...n, m: n.m + clamped })) }
+  return { ...song, keyFifths: undefined, notes: song.notes.map((n) => ({ ...n, m: n.m + clamped })) }
 }
 
 export default function App() {

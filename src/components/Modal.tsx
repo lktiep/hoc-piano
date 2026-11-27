@@ -9,7 +9,7 @@ export function Modal({
   title: string
   children: ReactNode
   onClose: () => void
-  wide?: boolean
+  wide?: boolean | 'score'
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -21,7 +21,7 @@ export function Modal({
 
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal ${wide === 'score' ? 'modal-score' : wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="btn btn-round" onClick={onClose} aria-label="Đóng">
