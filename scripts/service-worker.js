@@ -3,14 +3,16 @@ const files = '__PRECACHE__'
 const scope = self.registration.scope
 const prefix = `hoc-piano:${scope}:`
 const cacheName = prefix + version
-const home = new URL('index.html', scope).href
+// Pages redirects index.html to the directory URL. Cache the final URL for navigations.
+const home = scope
+const index = new URL('index.html', scope)
 const assetRoot = new URL('assets/', scope).href
-const urls = new Set(files.map((file) => new URL(file, scope).href))
+const urls = new Set(files.map((file) => file === 'index.html' ? home : new URL(file, scope).href))
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName)
-    await cache.addAll([...urls].map((url) => new Request(url, { cache: 'reload' })))
+    await cache.addAll([...urls].map((url) => new Request(url, { cache: 'reload', redirect: url === home ? 'error' : 'follow' })))
     await self.skipWaiting()
   })())
 })
@@ -29,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || !url.href.startsWith(scope)) return
-  const navigation = request.mode === 'navigate' && (url.pathname === new URL(scope).pathname || url.pathname === new URL(home).pathname)
+  const navigation = request.mode === 'navigate' && (url.pathname === new URL(scope).pathname || url.pathname === index.pathname)
   const key = navigation ? home : url.href
   const isHashedAsset = key.startsWith(assetRoot)
   if (!urls.has(key) && !isHashedAsset) return
