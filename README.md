@@ -6,7 +6,7 @@ Nốt nhạc rơi từ trên xuống đúng cột của phím đàn, phím **to 
 tiếng Việt (Đô Rê Mi), và ở chế độ mặc định bài nhạc **đứng chờ tới khi bé bấm
 đúng phím** rồi mới chạy tiếp — nên bé tập được một mình mà không bị bỏ lại phía sau.
 
-Không cần cài gì, không cần đăng nhập, chạy được cả khi mất mạng.
+Ứng dụng chạy trong trình duyệt, không cần đăng nhập. Bản dựng chạy được ngoại tuyến sau khi đã mở lần đầu qua HTTPS hoặc localhost.
 
 ---
 
@@ -24,7 +24,7 @@ Các lệnh khác:
 | `npm run dev` | chạy thử ở máy |
 | `npm run build` | dựng bản chạy thật vào `dist/` |
 | `npm run preview` | xem thử bản đã dựng |
-| `npm test` | chạy toàn bộ 274 bài kiểm thử |
+| `npm test` | chạy kiểm thử phần lõi và giao diện |
 | `npm run typecheck` | kiểm tra kiểu TypeScript |
 | `npm run songs` | sinh lại các bài có sẵn trong `public/songs/` |
 | `npm run import -- <tệp>` | nạp một bản nhạc mới vào kho bài |
@@ -40,20 +40,13 @@ Các lệnh khác:
 | `#/lo-trinh` | **Lộ trình** — ba chặng, bài nào đã chơi xong thì tô màu |
 | `#/luyen-tap` | **Phòng luyện** — nốt rơi (hoặc khuông nhạc), bàn phím to, thanh điều khiển |
 
-Định tuyến bằng dấu `#` nên chạy được trên mọi máy chủ tĩnh (kể cả mở thẳng
-`dist/index.html` bằng trình duyệt), không cần cấu hình rewrite. Thanh điều
+Định tuyến bằng dấu `#` nên chạy được trên máy chủ tĩnh, kể cả trong thư mục con trên GitHub Pages, mà không cần cấu hình rewrite. Thanh điều
 hướng ở đầu cả bốn trang là như nhau; rời phòng luyện thì nhạc tự dừng và nhả
 hết phím.
 
-Cả bốn trang dựng theo bộ thiết kế `Trang Chu.dc.html`, `Thu Vien.dc.html`,
-`Lo Trinh.dc.html`, `Piano Player.dc.html` (hệ **Modernist**: nền `#131211`,
-chữ Archivo đậm, góc vuông tuyệt đối, một màu nhấn `#ec3013`). Mọi con số trên
-trang đều lấy từ dữ liệu thật — số bài và độ dài đếm từ `public/songs/index.json`
-cộng các bài bé tự thêm, ba mức lộ trình đếm theo `level` của từng bài, phần
-trăm hoàn thành đếm theo những bài bé **thực sự chơi hết** — nên thêm bài là
-trang tự đổi theo, không có con số nào viết cứng. Bản thiết kế có vài thẻ bài
-"khoá" và một mục mời mua bản Pro; những phần đó bị bỏ đi vì trang này không
-khoá bài nào và không bán gì.
+Trang chủ giới thiệu nốt rơi và mở nhanh luồng chụp bản nhạc. Cả bốn trang dùng
+chung bảng màu xanh lá và kem. Số bài, trình độ và tiến độ vẫn lấy từ kho bài,
+bài tự thêm và các lượt chơi đã hoàn thành.
 
 Tiến độ lưu ngay trong trình duyệt (`src/progress.ts`), chỉ ghi khi `Player`
 báo `onFinish` — tức là bé chơi hết bài thật. Muốn xoá thì bấm **ĐẶT LẠI TIẾN ĐỘ**
@@ -95,8 +88,7 @@ Chọn **Tay phải / Tay trái / Hai tay** — tay còn lại máy sẽ tự đ
 ### Hai cách nhìn cùng một bài
 
 - **Nốt rơi** *(mặc định)* — nốt rơi thẳng xuống đúng cột phím, dễ cho bé mới học.
-- **Bản nhạc** — khuông nhạc như trong sách, có vạch đàn chạy theo và tự cuộn;
-  bàn phím vẫn nằm dưới nhưng thu gọn lại.
+- **Bản nhạc** — khuông nhạc có vạch theo dõi và tự cuộn. Tên và quãng tám như Đô4, Rê4 hiện dưới khuông của từng tay; các nốt đánh cùng lúc được xếp theo cột. Bàn phím thu gọn nằm phía dưới.
 
 Đổi qua lại bằng nút **BẢN NHẠC / NỐT RƠI** trên thanh điều khiển — bài đang chạy
 không bị dừng lại.
@@ -110,9 +102,9 @@ lượt; đang chơi tới đâu thì giữ nguyên chỗ đó.
 
 ### Màu sắc
 
-- 🔴 cam đỏ `#ec3013` = **tay phải**, ⚪ trắng = **tay trái**
-- phím **đang chờ bé bấm** sáng cam đỏ và có viền đậm
-- bấm nhầm thì phím tối lại một nhịp
+- Xanh bạc hà cho **tay phải**, vàng cho **tay trái**.
+- Phím **đang chờ bé bấm** sáng xanh bạc hà và có viền.
+- Bấm nhầm thì phím nháy màu đỏ.
 
 ### Trong ⚙ Cài đặt
 
@@ -125,9 +117,36 @@ gõ nhịp, đếm vào, độ "nhìn trước", **lặp một đoạn** (chọn
 ## Thêm bài mới
 
 ⚙ **Cài đặt → ＋ Thêm bài** (hoặc nút **＋ THÊM BÀI** ở trang Thư viện) mở hộp thoại
-có **ba cách** đưa bài vào. Bài thêm ở đây được lưu trong trình duyệt của máy đó.
+có **bốn cách** đưa bài vào. Bài thêm ở đây được lưu trong trình duyệt của máy đó.
 
-### Cách 1 — Từ tệp
+### Cách 1 — Chụp ảnh hoặc chọn ảnh
+
+1. Mở **Chụp bản nhạc** ở Trang chủ hoặc **Thêm bài → Từ ảnh**.
+2. Chụp bằng camera hoặc chọn một ảnh JPEG/PNG. Chụp một trang nhạc in rõ, đặt
+   camera song song với mặt giấy, để đủ khoá nhạc và năm dòng mỗi khuông.
+3. Chọn khuông khoá Sol, khoá Fa hoặc cặp khuông Sol–Fa, rồi chọn giọng và số chỉ
+   nhịp. Bấm **Đọc nốt từ ảnh**.
+4. Đối chiếu ảnh và sửa cao độ, tay chơi, phách bắt đầu hoặc độ dài từng nốt. Các
+   nốt có cùng phách bắt đầu sẽ rơi đồng thời. Đặt tên và BPM rồi chọn **Lưu và mở bản nhạc** hoặc **Lưu và luyện nốt rơi**. Dùng **Tải JSON** để giữ thêm một bản sao trong Tệp.
+
+Bộ đọc ảnh dùng các quy tắc xử lý ảnh trong Web Worker: chỉnh nghiêng nhẹ, tìm
+khuông, tìm đầu nốt và quy đổi vị trí sang cao độ. Ảnh chỉ tồn tại trong phiên
+nhập bài và được xử lý trên máy, không cần AI, model hay máy chủ. Bản đầu phù
+hợp với bản in đơn giản, rõ nét. Hãy kiểm tra kỹ nốt móc, hợp âm, dấu lặng, dấu
+hoá tạm thời, dấu nối và đoạn nhắc lại. Có thể chỉnh bản nháp bằng cách thêm,
+sửa hoặc xoá nốt ngay trong bảng. Với bản phức tạp, MusicXML giữ được nhiều
+thông tin ký âm hơn ảnh chụp.
+
+#### Dùng trên iPad khi không có mạng
+
+Mở bản dựng qua HTTPS trong Safari, chọn **Chia sẻ → Thêm vào màn hình chính**,
+rồi mở ứng dụng từ biểu tượng mới trong lúc có mạng. Khi Trang chủ báo
+**Đã sẵn sàng luyện ngoại tuyến**, ứng dụng đã tải phông chữ, bộ nhận dạng và kho
+bài mẫu. Bài tự thêm lưu trên thiết bị trong ứng dụng, kể cả sau khi đóng và mở
+lại. Xoá dữ liệu trang có thể xoá thư viện, nên dùng **Tải JSON** cho bài cần giữ
+và nhập lại qua thẻ **Từ tệp** khi cần.
+
+### Cách 2 — Từ tệp
 
 Kéo thả tệp vào ô, hoặc bấm để chọn. Trang đọc được:
 
@@ -143,17 +162,17 @@ Kéo thả tệp vào ô, hoặc bấm để chọn. Trang đọc được:
 Nên ưu tiên `.mscz` hoặc MusicXML: tệp MIDI không ghi **tay nào chơi nốt nào**, cũng
 không ghi số ngón tay, nên trang phải tự đoán.
 
-### Cách 2 — Từ link
+### Cách 3 — Từ link
 
 Dán link trỏ **thẳng tới tệp** bản nhạc. Link trang GitHub, Gist, Dropbox và Google
 Drive được tự đổi sang link tải thật.
 
 > **musescore.com thì không tải được** — máy chủ của họ trả lỗi 403 cho mọi truy cập
 > không phải trình duyệt của chính họ. Nhiều trang khác cũng không cho trang lạ đọc
-> tệp của mình (CORS). Gặp trường hợp đó thì tải tệp về máy rồi dùng **Cách 1** —
+> tệp của mình (CORS). Gặp trường hợp đó thì tải tệp về máy rồi dùng **Từ tệp** —
 > hộp thoại nói rõ khi nào là lỗi loại này.
 
-### Cách 3 — Dán nội dung
+### Cách 4 — Dán nội dung
 
 Dán thẳng **ký pháp ABC**, MusicXML, `.mscx` hay JSON vào ô; trang tự nhận ra là loại
 nào. Tiện nhất là ABC, vì cả bài chỉ vài dòng chữ:
@@ -229,11 +248,11 @@ Bộ sinh sẽ **báo lỗi nếu một ô nhịp thiếu hoặc thừa phách**
 npm test
 ```
 
-- `scripts/selftest.ts` — 174 phép thử phần lõi: hình học phím đàn, đổi phách↔giây,
+- `scripts/selftest.ts` — 176 phép thử phần lõi: hình học phím đàn, đổi phách↔giây,
   cả ba chế độ chơi, lặp đoạn, gõ nhịp, đổi tốc độ, đọc MusicXML / MuseScore / ABC /
   MIDI (kể cả dấu nhắc lại, khung 1-2, dấu nối, chùm ba, nhịp lấy đà), giải nén
-  `.mscz`, đổi link xem thành link tải, và kiểm tra mọi bài trong `public/songs/`.
-- `scripts/uitest.ts` — 100 phép thử **cả giao diện thật** trong DOM giả (jsdom):
+  `.mscz`, đổi link xem thành link tải, nhận dạng ảnh ngoại tuyến, và kiểm tra mọi bài trong `public/songs/`.
+- `scripts/uitest.ts` — Kiểm thử **cả giao diện thật** trong DOM giả (jsdom):
   mount app, kiểm tra cả bốn trang (số liệu phải khớp kho bài thật), tìm và lọc
   ở Thư viện, đếm bài từng chặng ở Lộ trình, đi qua lại giữa các trang, đổi
   khuông nhạc ↔ nốt rơi, dịch giọng, vẽ canvas, bấm nút, gõ phím, bấm chuột lên
@@ -264,8 +283,9 @@ npm run deploy     # dựng lại rồi đẩy lên
 xuất bản mỗi lần push lên `main`. Trong repo cần đặt **Settings → Pages → Source:
 GitHub Actions** một lần duy nhất (đã đặt rồi).
 
-Vì `vite.config.ts` đặt `base: './'` nên bản dựng chạy được ở bất kỳ thư mục con nào —
-kể cả mở thẳng `dist/index.html` bằng trình duyệt, hoặc đặt lên bất kỳ máy chủ tĩnh nào.
+Vì `vite.config.ts` đặt `base: './'` nên bản dựng chạy ở thư mục con của máy chủ tĩnh.
+Để kiểm tra ngoại tuyến tại máy, chạy `npm run build` rồi `npm run preview`.
+Lệnh `npm run build` sinh service worker theo đúng nội dung của từng bản dựng.
 
 ---
 
@@ -299,6 +319,7 @@ src/
     midiFile.ts        đọc tệp MIDI chuẩn
     importSong.ts      đoán định dạng, giải nén .mxl/.mscz, kiểm tra hợp lệ
     fetchScore.ts      tải bản nhạc từ link, đổi link xem thành link tải
+    photoScore.ts      nhận dạng khuông và nốt từ ảnh, chạy trong photoScore.worker.ts
   input/
     webmidi.ts         đàn piano điện qua Web MIDI
     keymap.ts          bàn phím máy tính
@@ -311,10 +332,11 @@ src/
     Sheet.tsx          khuông nhạc (SVG) cho cách nhìn "Bản nhạc"
     Controls.tsx       thanh điều khiển + bảng cài đặt
     SongPicker.tsx     chọn bài
-    ImportDialog.tsx   thêm bài: từ tệp, từ link, hoặc dán nội dung
+    ImportDialog.tsx   thêm bài từ ảnh, tệp, link hoặc nội dung dán
+    PhotoImport.tsx   chụp hoặc chọn ảnh, sửa nốt, xuất JSON
     HelpDialog.tsx     hướng dẫn
 public/songs/          kho bài (JSON) + index.json
-scripts/               sinh bài mẫu, nạp bản nhạc, kiểm thử
+scripts/               sinh bài mẫu, chuẩn bị bản dựng ngoại tuyến, nạp bài, kiểm thử
 ```
 
 Các bài có sẵn đều là dân ca / nhạc cổ điển thuộc phạm vi công cộng.

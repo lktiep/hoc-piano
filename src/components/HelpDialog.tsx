@@ -7,7 +7,7 @@ export function HelpDialog({ onClose, baseC }: { onClose: () => void; baseC: num
       <h3 className="list-head">Cách chơi</h3>
       <ul className="help">
         <li>
-          <b>Chờ bé bấm</b> — nốt rơi xuống vạch sáng rồi <i>dừng lại</i>. Phím cần bấm sáng lên màu cam đỏ. Bấm đúng thì nhạc chạy tiếp.
+          <b>Chờ bé bấm</b> — nốt rơi xuống vạch sáng rồi <i>dừng lại</i>. Phím cần bấm sáng lên màu xanh bạc hà. Bấm đúng thì nhạc chạy tiếp.
           Đây là chế độ để tập.
         </li>
         <li>
@@ -23,8 +23,8 @@ export function HelpDialog({ onClose, baseC }: { onClose: () => void; baseC: num
           Giảm <b>nhịp</b> xuống 50–70% khi mới tập, quen rồi tăng dần.
         </li>
         <li>
-          <b>Bản nhạc / Nốt rơi</b> — hai cách nhìn cùng một bài. “Bản nhạc” là khuông nhạc như trong sách, có vạch đàn chạy theo. “Nốt
-          rơi” là nốt rơi thẳng xuống đúng cột phím.
+          <b>Bản nhạc / Nốt rơi</b> — hai cách nhìn cùng một bài. “Bản nhạc” có vạch đàn chạy theo và tên nốt kèm quãng tám (Đô4, Rê4) dưới từng khuông.
+          “Nốt rơi” đưa nốt xuống đúng cột phím.
         </li>
         <li>
           <b>Dịch giọng</b> — nâng hoặc hạ cả bài theo nửa cung, khi bài quá cao hoặc quá thấp so với tầm tay của bé. Phím sáng, tiếng đàn
@@ -59,10 +59,10 @@ export function HelpDialog({ onClose, baseC }: { onClose: () => void; baseC: num
       <h3 className="list-head">Màu sắc</h3>
       <ul className="help">
         <li>
-          <span className="swatch swatch-r" /> nốt tay phải (cam đỏ) · <span className="swatch swatch-l" /> nốt tay trái (trắng)
+          <span className="swatch swatch-r" /> nốt tay phải (xanh bạc hà) · <span className="swatch swatch-l" /> nốt tay trái (vàng)
         </li>
         <li>
-          <span className="swatch swatch-hint" /> phím đang cần bấm sáng cam đỏ · <span className="swatch swatch-bad" /> bấm sai thì phím
+          <span className="swatch swatch-hint" /> phím đang cần bấm sáng xanh bạc hà · <span className="swatch swatch-bad" /> bấm sai thì phím
           tối lại một nhịp
         </li>
         <li>Nốt mờ là phần máy tự đàn giúp bé.</li>

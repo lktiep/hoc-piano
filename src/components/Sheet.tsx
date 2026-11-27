@@ -1,370 +1,261 @@
-/**
- * Khuong nhac — theo khung "BẢN NHẠC" trong thiet ke "Piano Player.dc.html".
- *
- * Ve bang SVG chu khong phai canvas: chu it doi tuong, ma nhu the thi phong to
- * bao nhieu cung net va doc duoc bang trinh doc man hinh.
- *
- * Cach ve: tay phai len khoa Sol, tay trai xuong khoa Fa. Moi he 4 o nhip.
- * Vach dan (playhead) chay theo dung `posBeat` cua Player.
- */
-
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Player } from '../engine/player'
-import type { LabelStyle, SongNote } from '../types'
-import { keyLabel, pitchClass } from '../music/notes'
+import type { Hand, LabelStyle, SongNote } from '../types'
+import { fullVietnameseName, noteName, pitchClass } from '../music/notes'
 
-/* Mau viet thang so o day chu khong dung bien CSS: thuoc tinh trinh bay cua
-   SVG (fill=, stroke=) khong hieu var(). Cac gia tri nay dung bang site.css. */
-const C_TEXT = '#efedec'
-const C_ACCENT = '#ec3013'
-const C_FINGER = '#ff7a5c'
-const C_LINE = 'rgba(255,255,255,0.34)'
-const FONT = 'Archivo, ui-sans-serif, system-ui, sans-serif'
-
-/** Khoang cach 2 duong ke lien nhau. Ca khuong cao 4 lan so nay. */
-const L = 11
-/** Be ngang he thong trong he toa do SVG. */
-const VW = 1180
-const PAD_L = 84
-const PAD_R = 18
-const STAFF_GAP = 58
-const SYSTEM_H = 4 * L + STAFF_GAP + 4 * L + 30
-const MEASURES_PER_SYSTEM = 4
-
-/** Chu cai cua tung bac trong quang tam (Do=0 ... Si=6) va co dau thang khong. */
+const STAFF_SPACE = 10
+const STAFF_HEIGHT = 4 * STAFF_SPACE
+const STAFF_LEFT = 16
+const BAR_LEFT = 80
+const RIGHT_MARGIN = 16
+const NOTE_INSET = 27
+const LABEL_WIDTH = 46
+const LABEL_HEIGHT = 21
+const LABEL_ROW = 25
+const DEFAULT_WIDTH = 1180
+const TARGET_BAR_WIDTH = NOTE_INSET * 2 + (LABEL_WIDTH + 4) * 4
 const STEP_OF_PC = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
 const SHARP_PC = new Set([1, 3, 6, 8, 10])
 
-/** Vi tri bac dien tonic: cang lon cang cao. C4 = 28. */
-function diatonic(midi: number): number {
-  const oct = Math.floor(midi / 12) - 1
-  return oct * 7 + STEP_OF_PC[pitchClass(midi)]
+function diatonic(midi: number) {
+  return (Math.floor(midi / 12) - 1) * 7 + STEP_OF_PC[pitchClass(midi)]
 }
 
-/** Bac cua duong ke duoi cung: khoa Sol la Mi4, khoa Fa la Sol2. */
-const BOTTOM = { treble: diatonic(64), bass: diatonic(43) }
+const BOTTOM = { R: diatonic(64), L: diatonic(43) }
 
-interface Placed {
+type Bar = { measure: number; x: number; width: number; start: number; end: number }
+type Placed = {
   note: SongNote
-  clef: 'treble' | 'bass'
-  /** so thu tu he thong */
-  sys: number
   x: number
-  /** y so voi dinh khuong tuong ung */
   y: number
-  /** so duong ke phu, am la ke duoi khuong */
   ledger: number[]
-  sharp: boolean
-  hollow: boolean
   stemUp: boolean
+  labelRow: number
+}
+type System = { bars: Bar[]; hands: Record<Hand, Placed[]> }
+
+function noteX(bar: Bar, beat: number) {
+  return bar.x + NOTE_INSET + ((beat - bar.start) / (bar.end - bar.start || 1)) * (bar.width - 2 * NOTE_INSET)
 }
 
-interface SystemBox {
-  /** o nhip dau (1-based) */
-  from: number
-  to: number
-  /** phach bat dau / ket thuc */
-  beatFrom: number
-  beatTo: number
-  /** moc x cua tung o nhip trong he */
-  bars: { measure: number; x: number; w: number; beat: number; len: number }[]
-}
+function buildLayout(player: Player, width: number): System[] {
+  const timeline = player.timeline
+  if (!timeline || !player.song) return []
 
-interface Layout {
-  systems: SystemBox[]
-  placed: Placed[]
-}
-
-function buildLayout(player: Player): Layout | null {
-  const tl = player.timeline
-  if (!tl || !player.song) return null
-
-  const count = tl.measureCount
-  const systems: SystemBox[] = []
-  for (let start = 1; start <= count; start += MEASURES_PER_SYSTEM) {
-    const to = Math.min(count, start + MEASURES_PER_SYSTEM - 1)
-    const n = to - start + 1
-    const avail = VW - PAD_L - PAD_R
-    const bars: SystemBox['bars'] = []
-    for (let i = 0; i < n; i++) {
-      const measure = start + i
-      const beat = tl.measureStart(measure)
-      bars.push({
-        measure,
-        x: PAD_L + (i * avail) / n,
-        w: avail / n,
-        beat,
-        len: tl.measureEnd(measure) - beat,
-      })
-    }
-    systems.push({
-      from: start,
-      to,
-      beatFrom: tl.measureStart(start),
-      beatTo: tl.measureEnd(to),
-      bars,
-    })
+  const count = timeline.measureCount
+  // Fit fewer bars as the screen gets narrower, keeping type and notation at the same size.
+  const measuresPerSystem = Math.max(1, Math.min(4, Math.floor((width - BAR_LEFT - RIGHT_MARGIN) / TARGET_BAR_WIDTH)))
+  const systems: System[] = []
+  for (let from = 1; from <= count; from += measuresPerSystem) {
+    const size = Math.min(measuresPerSystem, count - from + 1)
+    const barWidth = (width - BAR_LEFT - RIGHT_MARGIN) / size
+    const bars = Array.from({ length: size }, (_, i) => ({
+      measure: from + i,
+      x: BAR_LEFT + barWidth * i,
+      width: barWidth,
+      start: timeline.measureStart(from + i),
+      end: timeline.measureEnd(from + i),
+    }))
+    systems.push({ bars, hands: { R: [], L: [] } })
   }
 
-  const placed: Placed[] = []
-  for (const n of player.notes) {
-    const sys = systems.findIndex((s) => n.t >= s.beatFrom - 1e-9 && n.t < s.beatTo - 1e-9)
-    if (sys < 0) continue
-    const bar = systems[sys].bars.find((b) => n.t >= b.beat - 1e-9 && n.t < b.beat + b.len - 1e-9)
+  for (const note of player.notes) {
+    const index = timeline.measureAt(note.t) - 1
+    const system = systems[Math.floor(index / measuresPerSystem)]
+    const bar = system?.bars[index % measuresPerSystem]
     if (!bar) continue
-
-    const clef: 'treble' | 'bass' = n.h === 'L' ? 'bass' : 'treble'
-    const d = diatonic(n.m)
-    const base = BOTTOM[clef]
-    // Duong ke duoi cung nam o y = 4L (tinh tu dinh khuong), moi bac cao len L/2.
-    const y = 4 * L - ((d - base) * L) / 2
-
+    const base = BOTTOM[note.h]
+    const step = diatonic(note.m)
+    const y = STAFF_HEIGHT - (step - base) * STAFF_SPACE / 2
     const ledger: number[] = []
-    for (let k = base - 2; k >= d; k -= 2) ledger.push(4 * L - ((k - base) * L) / 2)
-    for (let k = base + 10; k <= d; k += 2) ledger.push(4 * L - ((k - base) * L) / 2)
-
-    placed.push({
-      note: n,
-      clef,
-      sys,
-      x: bar.x + 14 + ((n.t - bar.beat) / bar.len) * (bar.w - 24),
-      y,
-      ledger,
-      sharp: SHARP_PC.has(pitchClass(n.m)),
-      hollow: n.d >= 2,
-      stemUp: y > 2 * L,
-    })
+    for (let k = base - 2; k >= step; k -= 2) ledger.push(STAFF_HEIGHT - (k - base) * STAFF_SPACE / 2)
+    for (let k = base + 10; k <= step; k += 2) ledger.push(STAFF_HEIGHT - (k - base) * STAFF_SPACE / 2)
+    system.hands[note.h].push({ note, x: noteX(bar, note.t), y, ledger, stemUp: y > STAFF_HEIGHT / 2, labelRow: 0 })
   }
 
-  return { systems, placed }
+  for (const { hands } of systems) {
+    for (const notes of [hands.R, hands.L]) {
+      notes.sort((a, b) => a.x - b.x || a.note.m - b.note.m)
+      const rowEnds: number[] = []
+      for (const item of notes) {
+        // Chord tones keep the same horizontal position and go on separate rows.
+        const row = rowEnds.findIndex((end) => end + LABEL_WIDTH + 4 <= item.x)
+        item.labelRow = row < 0 ? rowEnds.length : row
+        rowEnds[item.labelRow] = item.x
+      }
+    }
+  }
+  return systems
 }
+
+function staffBounds(notes: Placed[], start: number, showLabels: boolean, showFingers: boolean) {
+  let min = -20
+  let max = STAFF_HEIGHT + 5
+  let labelRows = 0
+  for (const p of notes) {
+    const extent = showFingers && p.note.f ? 48 : 35
+    min = Math.min(min, p.y - (p.stemUp ? extent : 8))
+    max = Math.max(max, p.y + (p.stemUp ? 8 : extent))
+    labelRows = Math.max(labelRows, p.labelRow + 1)
+  }
+  const top = start - min
+  const labelsTop = top + max + 6
+  const bottom = showLabels && labelRows ? labelsTop + labelRows * LABEL_ROW : top + max + 4
+  return { top, labelsTop, bottom }
+}
+
+const SheetSystem = memo(function SheetSystem({
+  system, index, width, labels, showFingers, signature, beat,
+}: {
+  system: System
+  index: number
+  width: number
+  labels: LabelStyle
+  showFingers: boolean
+  signature: [number, number]
+  beat: number | null
+}) {
+  const showLabels = labels !== 'off'
+  const treble = staffBounds(system.hands.R, 14, showLabels, showFingers)
+  const bass = staffBounds(system.hands.L, treble.bottom + 11, showLabels, showFingers)
+  const right = width - RIGHT_MARGIN
+  const first = system.bars[0]
+  const last = system.bars[system.bars.length - 1]
+  const current = beat == null ? undefined : system.bars.find((bar) => beat >= bar.start - 1e-9 && beat < bar.end - 1e-9)
+  const cursor = current && beat != null ? noteX(current, Math.max(beat, current.start)) : null
+
+  return (
+    <svg
+      className="sheet-system"
+      data-sys={index}
+      viewBox={`0 0 ${width} ${bass.bottom + 12}`}
+      role="group"
+      aria-label={first === last ? `Ô nhịp ${first.measure}` : `Ô nhịp ${first.measure} đến ${last.measure}`}
+    >
+      {current && (
+        <rect className="sheet-current-bar" x={current.x + 1} y={13} width={current.width - 2} height={bass.bottom - 11} rx="7" />
+      )}
+
+      {system.bars.map((bar) => (
+        <text key={bar.measure} className="sheet-measure" x={bar.x + 7} y={treble.top - 12}>{bar.measure}</text>
+      ))}
+
+      {(['R', 'L'] as const).map((hand) => {
+        const { top, labelsTop } = hand === 'R' ? treble : bass
+        const notes = system.hands[hand]
+        return (
+          <g key={hand} className={hand === 'R' ? 'sheet-right-hand' : 'sheet-left-hand'} role="group"
+            aria-label={hand === 'R' ? 'Tay phải, khóa Sol' : 'Tay trái, khóa Fa'}>
+            <g className="sheet-staff-lines" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((line) => (
+                <line key={line} x1={STAFF_LEFT} x2={right} y1={top + line * STAFF_SPACE} y2={top + line * STAFF_SPACE} />
+              ))}
+              {[STAFF_LEFT, ...system.bars.map((bar) => bar.x), right].map((x) => (
+                <line key={x} x1={x} x2={x} y1={top} y2={top + STAFF_HEIGHT} />
+              ))}
+            </g>
+            <text className="sheet-clef" aria-hidden="true" x={STAFF_LEFT + 4} y={top + (hand === 'R' ? 34 : 23)}
+              fontSize={hand === 'R' ? 55 : 43}>
+              {hand === 'R' ? '𝄞' : '𝄢'}
+            </text>
+            {index === 0 && (
+              <text className="sheet-meter" x={BAR_LEFT - 15} textAnchor="middle" aria-label={`Nhịp ${signature[0]}/${signature[1]}`}>
+                <tspan x={BAR_LEFT - 15} y={top + 17}>{signature[0]}</tspan>
+                <tspan x={BAR_LEFT - 15} y={top + 37}>{signature[1]}</tspan>
+              </text>
+            )}
+
+            {cursor != null && (
+              <line className="sheet-cursor" aria-hidden="true" x1={cursor} x2={cursor} y1={top - 7} y2={top + STAFF_HEIGHT + 7} />
+            )}
+
+            {notes.map((p, i) => {
+              const y = top + p.y
+              const active = beat != null && beat >= p.note.t - 1e-9 && beat < p.note.t + p.note.d - 1e-9
+              const label = labels === 'letters' ? noteName(p.note.m) : fullVietnameseName(p.note.m)
+              const labelY = labelsTop + p.labelRow * LABEL_ROW
+              const hollow = p.note.d >= 2
+              const stemX = p.x + (p.stemUp ? 6 : -6)
+              return (
+                <g key={i} className={active ? 'sheet-note is-active' : 'sheet-note'}>
+                  <g aria-hidden="true">
+                    {p.ledger.map((line) => (
+                      <line key={line} className="sheet-ledger" x1={p.x - 11} x2={p.x + 11} y1={top + line} y2={top + line} />
+                    ))}
+                    {SHARP_PC.has(pitchClass(p.note.m)) && (
+                      <text className="sheet-accidental" x={p.x - 12} y={y + 5} textAnchor="end">♯</text>
+                    )}
+                    <line className="sheet-stem" x1={stemX} x2={stemX} y1={y} y2={y + (p.stemUp ? -32 : 32)} />
+                    <ellipse className={hollow ? 'sheet-head is-open' : 'sheet-head'}
+                      cx={p.x} cy={y} rx="7" ry="4.9" transform={`rotate(-20 ${p.x} ${y})`} />
+                    {showFingers && p.note.f && (
+                      <text className="sheet-finger" x={p.x} y={y + (p.stemUp ? -37 : 43)} textAnchor="middle">{p.note.f}</text>
+                    )}
+                  </g>
+                  {showLabels && (
+                    <g className="sheet-note-label">
+                      <rect x={p.x - LABEL_WIDTH / 2} y={labelY} width={LABEL_WIDTH} height={LABEL_HEIGHT} rx="5" />
+                      <text x={p.x} y={labelY + 15} textAnchor="middle">{label}</text>
+                    </g>
+                  )}
+                </g>
+              )
+            })}
+          </g>
+        )
+      })}
+    </svg>
+  )
+})
 
 interface SheetProps {
   player: Player
   labels: LabelStyle
   showFingers: boolean
-  /** doi moi khi vi tri thay doi — de React ve lai vach dan */
   posBeat: number
 }
 
 export function Sheet({ player, labels, showFingers, posBeat }: SheetProps) {
   const boxRef = useRef<HTMLDivElement>(null)
-  const layout = useMemo(() => buildLayout(player), [player, player.song, player.notes])
+  const pageRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(DEFAULT_WIDTH)
+  const layout = useMemo(() => buildLayout(player, width), [player, player.song, player.notes, width])
+  const currentIndex = layout.findIndex((system) => posBeat < system.bars[system.bars.length - 1].end - 1e-9)
+  const currentSystem = currentIndex < 0 ? layout.length - 1 : currentIndex
+  const signature = player.song?.timeSignature
 
-  const curSys = useMemo(() => {
-    if (!layout) return 0
-    const i = layout.systems.findIndex((s) => posBeat < s.beatTo - 1e-9)
-    return i < 0 ? layout.systems.length - 1 : i
-  }, [layout, posBeat])
+  useEffect(() => {
+    const page = pageRef.current
+    if (!page) return
+    const resize = () => setWidth(Math.max(200, Math.floor(page.getBoundingClientRect().width)))
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(page)
+    return () => observer.disconnect()
+  }, [])
 
-  // Cuon sao cho he dang choi luon nhin thay
   useEffect(() => {
     const box = boxRef.current
-    if (!box) return
-    const el = box.querySelector<SVGSVGElement>(`[data-sys="${curSys}"]`)
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const br = box.getBoundingClientRect()
-    const top = r.top - br.top + box.scrollTop
-    if (top < box.scrollTop || top + r.height > box.scrollTop + box.clientHeight) {
-      box.scrollTo?.({ top: Math.max(0, top - 12), behavior: 'smooth' })
+    const el = pageRef.current?.querySelector<SVGSVGElement>(`[data-sys="${currentSystem}"]`)
+    if (!box || !el) return
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+    const focusHeight = Math.min(el.getBoundingClientRect().height, box.clientHeight - 20)
+    if (top < box.scrollTop || top + focusHeight > box.scrollTop + box.clientHeight) {
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+      box.scrollTo?.({ top: Math.max(0, top - 8), behavior })
     }
-  }, [curSys])
-
-  if (!layout || layout.systems.length === 0) {
-    return (
-      <div className="sheet" ref={boxRef}>
-        <div className="sheet-empty">Chưa có bản nhạc nào để hiện.</div>
-      </div>
-    )
-  }
-
-  const ts = player.song?.timeSignature ?? [4, 4]
+  }, [currentSystem, player.song, width])
 
   return (
-    <div className="sheet" ref={boxRef}>
-      {layout.systems.map((sysBox, si) => {
-        const trebleTop = 16
-        const bassTop = trebleTop + 4 * L + STAFF_GAP
-        const notes = layout.placed.filter((p) => p.sys === si)
-        const playing = si === curSys
-        const bar = sysBox.bars.find((b) => posBeat >= b.beat - 1e-9 && posBeat < b.beat + b.len - 1e-9)
-        const headX = bar ? bar.x + 14 + ((posBeat - bar.beat) / bar.len) * (bar.w - 24) : null
-
-        return (
-          <svg
-            key={si}
-            className="sheet-system"
-            data-sys={si}
-            viewBox={`0 0 ${VW} ${SYSTEM_H}`}
-            role="img"
-            aria-label={`Ô nhịp ${sysBox.from} đến ${sysBox.to}`}
-          >
-            {/* o nhip dang choi: to nen nhat cho de theo doi */}
-            {playing && bar && (
-              <rect x={bar.x} y={trebleTop - 8} width={bar.w} height={bassTop + 4 * L + 8 - trebleTop} fill="rgba(236,48,19,0.055)" />
-            )}
-
-            {(['treble', 'bass'] as const).map((clef) => {
-              const top = clef === 'treble' ? trebleTop : bassTop
-              return (
-                <g key={clef}>
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <line
-                      key={i}
-                      x1={PAD_L - 46}
-                      y1={top + i * L}
-                      x2={VW - PAD_R}
-                      y2={top + i * L}
-                      stroke={C_LINE}
-                      strokeWidth="1"
-                    />
-                  ))}
-                  <text
-                    x={PAD_L - 40}
-                    y={clef === 'treble' ? top + 3.4 * L : top + 2.1 * L}
-                    fontSize={clef === 'treble' ? L * 6.4 : L * 4.4}
-                    fill={C_TEXT}
-                  >
-                    {clef === 'treble' ? '𝄞' : '𝄢'}
-                  </text>
-                  {si === 0 && (
-                    <text
-                      x={PAD_L - 6}
-                      y={top + 2 * L + 1}
-                      fontSize={L * 2.1}
-                      fontWeight="700"
-                      textAnchor="middle"
-                      dominantBaseline="middle"
-                      fill={C_TEXT}
-                      fontFamily={FONT}
-                    >
-                      {ts[0]}/{ts[1]}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
-
-            {/* vach nhip + so o nhip */}
-            {sysBox.bars.map((b, i) => (
-              <g key={b.measure}>
-                <line
-                  x1={b.x}
-                  y1={trebleTop}
-                  x2={b.x}
-                  y2={bassTop + 4 * L}
-                  stroke="rgba(255,255,255,0.22)"
-                  strokeWidth="1"
-                />
-                <text x={b.x + 3} y={trebleTop - 7} fontSize="11" fontWeight="700" fill="rgba(255,255,255,0.35)">
-                  {b.measure}
-                </text>
-                {i === sysBox.bars.length - 1 && (
-                  <line
-                    x1={VW - PAD_R}
-                    y1={trebleTop}
-                    x2={VW - PAD_R}
-                    y2={bassTop + 4 * L}
-                    stroke={C_LINE}
-                    strokeWidth="2"
-                  />
-                )}
-              </g>
-            ))}
-
-            {/* not */}
-            {notes.map((p, i) => {
-              const top = p.clef === 'treble' ? trebleTop : bassTop
-              const cy = top + p.y
-              const done = p.note.t + p.note.d <= posBeat + 1e-9
-              const active = posBeat >= p.note.t - 1e-9 && posBeat < p.note.t + p.note.d - 1e-9
-              const color = p.note.h === 'R' ? C_ACCENT : 'rgba(255,255,255,0.78)'
-              const rx = L * 0.66
-              const ry = L * 0.47
-              return (
-                <g key={i} opacity={done && !active ? 0.4 : 1}>
-                  {p.ledger.map((ly, k) => (
-                    <line
-                      key={k}
-                      x1={p.x - rx - 5}
-                      y1={top + ly}
-                      x2={p.x + rx + 5}
-                      y2={top + ly}
-                      stroke={C_LINE}
-                      strokeWidth="1"
-                    />
-                  ))}
-                  {p.sharp && (
-                    <text x={p.x - rx - 9} y={cy + 4} fontSize={L * 1.5} textAnchor="end" fill={color}>
-                      ♯
-                    </text>
-                  )}
-                  <line
-                    x1={p.stemUp ? p.x + rx - 0.5 : p.x - rx + 0.5}
-                    y1={cy}
-                    x2={p.stemUp ? p.x + rx - 0.5 : p.x - rx + 0.5}
-                    y2={cy + (p.stemUp ? -3.2 * L : 3.2 * L)}
-                    stroke={color}
-                    strokeWidth="1.6"
-                  />
-                  <ellipse
-                    cx={p.x}
-                    cy={cy}
-                    rx={rx}
-                    ry={ry}
-                    transform={`rotate(-20 ${p.x} ${cy})`}
-                    fill={p.hollow ? 'none' : color}
-                    stroke={color}
-                    strokeWidth={p.hollow ? 2 : 1}
-                  />
-                  {labels !== 'off' && (
-                    <text
-                      x={p.x}
-                      y={cy + (p.stemUp ? 3.6 * L : -2.6 * L)}
-                      fontSize="10"
-                      fontWeight="700"
-                      textAnchor="middle"
-                      fill="rgba(255,255,255,0.5)"
-                      fontFamily={FONT}
-                    >
-                      {keyLabel(p.note.m, labels)}
-                    </text>
-                  )}
-                  {showFingers && p.note.f && (
-                    <text
-                      x={p.x}
-                      y={cy + (p.stemUp ? -3.7 * L : 3.9 * L)}
-                      fontSize="11"
-                      fontWeight="700"
-                      textAnchor="middle"
-                      fill={C_FINGER}
-                      fontFamily={FONT}
-                    >
-                      {p.note.f}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
-
-            {/* vach dang choi */}
-            {playing && headX != null && (
-              <g>
-                <line
-                  x1={headX}
-                  y1={trebleTop - 10}
-                  x2={headX}
-                  y2={bassTop + 4 * L + 10}
-                  stroke={C_ACCENT}
-                  strokeWidth="2"
-                />
-                <rect x={headX - 5} y={trebleTop - 16} width="10" height="6" fill={C_ACCENT} />
-              </g>
-            )}
-          </svg>
-        )
-      })}
+    <div className="sheet" ref={boxRef} role="region" aria-label="Bản nhạc" tabIndex={0}>
+      <div className="sheet-page" ref={pageRef}>
+        {signature && layout.length > 0 ? layout.map((system, i) => (
+          <SheetSystem
+            key={i} system={system} index={i} width={width} labels={labels}
+            showFingers={showFingers} signature={signature} beat={i === currentSystem ? posBeat : null}
+          />
+        )) : <div className="sheet-empty">Chưa có bản nhạc nào để hiện.</div>}
+      </div>
     </div>
   )
 }

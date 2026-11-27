@@ -2,10 +2,6 @@
  * Man hinh choi: not nhac roi xuong + ban phim dan, ve chung tren MOT canvas
  * de 2 phan khop nhau tuyet doi va chay muot 60fps.
  *
- * Mau va hinh khoi theo he Modernist cua ban thiet ke: goc vuong tuyet doi,
- * mot mau nhan duy nhat, tay trai ve mau trang. Rieng ban phim giu dung mau
- * that cua phim dan de be doi chieu voi cay dan o nha.
- *
  * O che do "ban nhac" (settings.view === 'sheet') khung nay chi con ban phim:
  * vong ve o day cung la thu goi player.tick(), nen no phai o lai ca hai che do.
  */
@@ -18,18 +14,18 @@ import { isBlackKey, keyLabel, octaveOf, pitchClass } from '../music/notes'
 
 const FONT = 'Archivo, ui-sans-serif, system-ui, sans-serif'
 
-const C_BG = '#131211'
-const C_WHITE = '#f6f4f3'
+const C_BG = '#182f28'
+const C_WHITE = '#faf8ef'
 const C_WHITE_EDGE = 'rgba(11,10,9,0.5)'
-const C_BLACK = '#0b0a09'
-const C_BLACK_EDGE = '#000000'
-/** Tay phai = mau nhan, tay trai = trang. Hai tay khong bao gio lan mau. */
-const C_RIGHT = '#ec3013'
-const C_RIGHT_LIGHT = '#ff5a3d'
-const C_LEFT = '#b3aeab'
-const C_LEFT_LIGHT = '#efedec'
-const C_HINT = '#ec3013'
-const C_PRESSED = '#ff7a5c'
+const C_BLACK = '#14251f'
+const C_BLACK_EDGE = '#111e19'
+/** Xanh bạc hà cho tay phải, vàng cho tay trái. */
+const C_RIGHT = '#91cea9'
+const C_RIGHT_LIGHT = '#bde8c9'
+const C_LEFT = '#e2b654'
+const C_LEFT_LIGHT = '#f9e5ad'
+const C_HINT = '#91cea9'
+const C_PRESSED = '#ccebd2'
 
 export interface StageProps {
   player: Player
@@ -305,13 +301,15 @@ function drawNotes(
     const pad = black ? 1.5 : 3
     const x = rect.x + pad
     const wNote = rect.w - pad * 2
+    if (wNote <= 0) continue
 
     let base = n.h === 'R' ? C_RIGHT : C_LEFT
     let light = n.h === 'R' ? C_RIGHT_LIGHT : C_LEFT_LIGHT
     // Phan may tu danh: van thay duoc nhung mo han, de be khong bam nham.
-    if (!n.required && settings.mode !== 'listen') {
-      base = n.h === 'R' ? '#7a2415' : '#5c5956'
-      light = n.h === 'R' ? '#9c3320' : '#787471'
+    const accompaniment = !n.required && settings.mode !== 'listen'
+    if (accompaniment) {
+      base = n.h === 'R' ? '#375645' : '#594a2d'
+      light = n.h === 'R' ? '#486b56' : '#695a37'
     }
     if (done) ctx.globalAlpha = 0.3
 
@@ -319,23 +317,29 @@ function drawNotes(
     grad.addColorStop(0, light)
     grad.addColorStop(1, base)
     ctx.fillStyle = grad
-    ctx.fillRect(x, top, wNote, height)
+    ctx.beginPath()
+    ctx.roundRect(x, top, wNote, height, Math.min(6, wNote / 3))
+    ctx.fill()
 
-    // Not sap toi: vien trang day, nhay nhe khi bai dang dung cho be
+    // Nốt sắp tới có viền trắng, nháy nhẹ khi đang chờ bé bấm.
     if (isNext) {
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = player.waiting ? 3 : 2
       ctx.globalAlpha = player.waiting ? 0.6 + 0.4 * Math.sin(performance.now() / 160) : 1
-      ctx.strokeRect(x + 1, top + 1, wNote - 2, height - 2)
+      if (wNote > 2) {
+        ctx.beginPath()
+        ctx.roundRect(x + 1, top + 1, wNote - 2, height - 2, Math.min(5, (wNote - 2) / 3))
+        ctx.stroke()
+      }
       ctx.globalAlpha = done ? 0.3 : 1
     }
 
     // So ngon tay — o vuong nho, dung phong chu cua ca trang
     if (settings.showFingers && n.f && height > 22 && wNote > 20) {
       const s = Math.min(20, wNote * 0.7)
-      ctx.fillStyle = 'rgba(19,18,17,0.9)'
+      ctx.fillStyle = 'rgba(20,37,31,0.9)'
       ctx.fillRect(x + wNote / 2 - s / 2, bottom - s - 4, s, s)
-      ctx.fillStyle = '#efedec'
+      ctx.fillStyle = '#f9e5ad'
       ctx.font = `700 ${Math.round(s * 0.62)}px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -344,7 +348,8 @@ function drawNotes(
 
     // Ten not tren khoi not (khi du cho)
     if (settings.labels !== 'off' && height > 30 && wNote > 26) {
-      ctx.fillStyle = n.h === 'R' ? 'rgba(255,255,255,0.92)' : 'rgba(19,18,17,0.86)'
+      ctx.globalAlpha = 1
+      ctx.fillStyle = accompaniment || done ? '#fffef8' : '#14251f'
       ctx.font = `700 ${Math.min(15, Math.round(wNote / 2.6))}px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
@@ -410,7 +415,7 @@ function drawKeyboard(
     if (fl?.kind === 'wrong') fill = '#e7b3a8'
     else if (fl?.kind === 'hit') fill = '#ffffff'
     else if (pressed) fill = C_PRESSED
-    else if (hint) fill = '#ffd2c7'
+    else if (hint) fill = '#d3eed8'
 
     ctx.fillStyle = fill
     ctx.fillRect(k.x + 0.5, 0, k.w - 1, kbHeight - 2)
@@ -426,13 +431,13 @@ function drawKeyboard(
 
     const label = keyLabel(k.midi, settings.labels)
     if (label) {
-      ctx.fillStyle = hint ? '#a3200c' : 'rgba(19,18,17,0.62)'
+      ctx.fillStyle = hint ? '#174a38' : 'rgba(20,37,31,0.62)'
       ctx.font = `${hint ? 800 : 700} ${labelFontWhite}px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
       ctx.fillText(label, k.x + k.w / 2, nameBaseline)
       if (pitchClass(k.midi) === 0 && showOctave) {
-        ctx.fillStyle = 'rgba(19,18,17,0.4)'
+        ctx.fillStyle = 'rgba(20,37,31,0.4)'
         ctx.font = `700 ${octaveFont}px ${FONT}`
         ctx.fillText(String(octaveOf(k.midi)), k.x + k.w / 2, octaveBaseline)
       }
@@ -446,8 +451,8 @@ function drawKeyboard(
     const fl = player.flash.get(k.midi)
 
     let fill = C_BLACK
-    if (fl?.kind === 'wrong') fill = '#5e1508'
-    else if (fl?.kind === 'hit') fill = '#efedec'
+    if (fl?.kind === 'wrong') fill = '#7d362d'
+    else if (fl?.kind === 'hit') fill = '#f9e5ad'
     else if (pressed) fill = C_PRESSED
     else if (hint) fill = C_HINT
 
@@ -460,7 +465,7 @@ function drawKeyboard(
     const label = keyLabel(k.midi, settings.labels)
     if (label && layout.blackWidth > 18) {
       const onLight = hint || fl?.kind === 'hit' || pressed
-      ctx.fillStyle = onLight ? 'rgba(19,18,17,0.85)' : 'rgba(239,237,236,0.7)'
+      ctx.fillStyle = onLight ? 'rgba(20,37,31,0.85)' : 'rgba(239,237,236,0.7)'
       ctx.font = `700 ${labelFontBlack}px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
@@ -475,7 +480,7 @@ function drawKeyboard(
 function drawOverlay(ctx: CanvasRenderingContext2D, w: number, kbTop: number, player: Player) {
   if (!player.finished) return
   ctx.save()
-  ctx.fillStyle = 'rgba(19,18,17,0.86)'
+  ctx.fillStyle = 'rgba(20,37,31,0.86)'
   ctx.fillRect(0, 0, w, kbTop)
   ctx.fillStyle = C_HINT
   ctx.font = `800 ${Math.min(38, Math.max(22, w / 26))}px ${FONT}`
@@ -483,7 +488,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: number, kbTop: number, pl
   ctx.fillText('HẾT BÀI RỒI — GIỎI QUÁ!', w / 2, kbTop / 2)
   const acc = player.accuracy()
   if (acc != null) {
-    ctx.fillStyle = '#efedec'
+    ctx.fillStyle = '#f9e5ad'
     ctx.font = `600 18px ${FONT}`
     ctx.fillText(`Đúng ${Math.round(acc * 100)}%`, w / 2, kbTop / 2 + 34)
   }

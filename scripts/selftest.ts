@@ -17,6 +17,7 @@ import { Player } from '../src/engine/player'
 import { parseMusicXml, slugify } from '../src/music/musicxml'
 import { midiToSong, parseMidiFile } from '../src/music/midiFile'
 import { parseAbc } from '../src/music/abc'
+import { recognizePhotoScore } from '../src/music/photoScore'
 import { parseMscx } from '../src/music/mscz'
 import { extractZipScore, looksLikeAbc, validateSong } from '../src/music/importSong'
 import { nameFromUrl, normalizeScoreUrl } from '../src/music/fetchScore'
@@ -900,6 +901,65 @@ suite('Doi link ban nhac')
 
   eq(nameFromUrl('https://vidu.vn/kho/Bai%20hat.mxl'), 'Bai hat.mxl', 'doan ten tep tu link')
   eq(nameFromUrl('https://vidu.vn/'), 'ban-nhac', 'link khong co ten tep thi dat ten mac dinh')
+}
+
+suite('Doc anh ban nhac ngoai tuyen')
+{
+  const width = 410
+  const height = 208
+  const gray = new Uint8Array(width * height).fill(245)
+  const ink = (x: number, y: number) => { gray[y * width + x] = 12 }
+  const left = 24
+  const right = 385
+  const space = 14
+  const top = 28
+  const bass = 122
+  const bar = 207
+  for (const staff of [top, bass]) {
+    for (let y = staff; y <= staff + 4 * space; y += space) {
+      for (let x = left; x <= right; x++) ink(x, y)
+    }
+  }
+  for (const x of [bar, right]) {
+    for (let y = top; y <= bass + 4 * space; y++) ink(x, y)
+  }
+
+  const head = (x: number, y: number, kind: 'quarter' | 'half' | 'whole') => {
+    const radius = kind === 'whole' ? 13 : 9
+    for (let dy = -7; dy <= 7; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        const ellipse = (dx / radius) ** 2 + (dy / 7) ** 2
+        if (ellipse <= 1 && (kind === 'quarter' || ellipse >= 0.43)) ink(x + dx, y + dy)
+      }
+    }
+    if (kind !== 'whole') {
+      for (let sy = y - 47; sy <= y; sy++) ink(x + radius - 1, sy)
+    }
+  }
+  head(94, 98, 'quarter') // C4, ledger line below treble
+  for (let x = 82; x <= 106; x++) ink(x, 98)
+  head(133, 84, 'half') // E4
+  head(244, 70, 'quarter') // G4
+  head(95, 157, 'whole') // C3
+  head(244, 178, 'whole') // G2
+
+  const options = { layout: 'grand' as const, beatsPerMeasure: 4, keyFifths: 2 }
+  const notes = recognizePhotoScore(gray, width, height, options)
+  eq(notes, [
+    { t: 0, d: 4, m: 49, h: 'L' },
+    { t: 0, d: 1, m: 61, h: 'R' },
+    { t: 1, d: 2, m: 64, h: 'R' },
+    { t: 4, d: 4, m: 43, h: 'L' },
+    { t: 4, d: 1, m: 67, h: 'R' },
+  ], 'doc cao do, giong, truong do, hai tay va vach nhip tu pixel')
+
+  let rejected = false
+  try {
+    recognizePhotoScore(new Uint8Array(width * height).fill(245), width, height, options)
+  } catch {
+    rejected = true
+  }
+  ok(rejected, 'anh trang bao khong tim thay khuong nhac')
 }
 
 // ------------------------------------------------------------------- ket qua

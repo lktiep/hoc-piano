@@ -1,12 +1,3 @@
-/* ══════════════════════════════════════════════════════════════════════════
-   Lo trinh — theo ban thiet ke "Lo Trinh.dc.html".
-
-   Ba chang xep doc, moi chang mot luoi the. Ban thiet ke ve o khoa cho cac
-   bai chua toi luot; o day khong khoa gi ca — be muon mo bai nao cung duoc,
-   dau tick chi ghi lai bai da choi xong that.
-   Tien to `rm-` (roadmap).
-   ══════════════════════════════════════════════════════════════════════ */
-
 .roadmap {
   display: flex;
   flex-direction: column;
@@ -88,7 +79,8 @@
 
 .rm-card {
   border: 1px solid var(--line);
-  background: none;
+  background: var(--surface);
+  border-radius: 14px;
   color: var(--color-text);
   font-family: var(--font-b);
   text-align: left;
@@ -209,3 +201,5 @@
     margin-left: 0;
   }
 }
+
+.rm-progress, .rm-progress i, .rm-badge, .rm-check { border-radius: 8px; }

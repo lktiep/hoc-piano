@@ -45,7 +45,7 @@ const HANDS: { value: HandChoice; label: string }[] = [
 ]
 
 const VIEWS: { value: StageView; label: string; hint: string }[] = [
-  { value: 'sheet', label: 'BẢN NHẠC', hint: 'Nhìn khuông nhạc như sách học đàn' },
+  { value: 'sheet', label: 'BẢN NHẠC', hint: 'Luyện theo khuông nhạc có tên nốt và quãng tám' },
   { value: 'fall', label: 'NỐT RƠI', hint: 'Nốt rơi thẳng xuống đúng cột phím' },
 ]
 
@@ -231,6 +231,7 @@ export function Controls(props: ControlsProps) {
               key={v.value}
               className={`seg-btn ${settings.view === v.value ? 'is-on' : ''}`}
               title={v.hint}
+              aria-pressed={settings.view === v.value}
               onClick={() => patch({ view: v.value })}
             >
               {v.label}
@@ -245,7 +246,7 @@ export function Controls(props: ControlsProps) {
             title={`Tên nốt: ${LABELS.find((l) => l.value === settings.labels)?.label}`}
             onClick={cycleLabels}
           >
-            ABC
+            {settings.labels === 'solfege' ? 'Đô4' : settings.labels === 'letters' ? 'C4' : 'Ẩn'}
           </button>
           <button
             className={`btn btn-round ${settings.loop ? 'is-on' : ''}`}

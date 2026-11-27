@@ -1,15 +1,6 @@
-/* ══════════════════════════════════════════════════════════════════════════
-   Phong luyen — theo ban thiet ke "Piano Player.dc.html" (he Modernist).
-
-   Bien mau va pho chu nam o site.css. Tep nay lo phan rieng cua phong luyen:
-   thanh cong cu, thanh tua bai, khung ban nhac, ban phim va cac hop thoai.
-
-   Nguyen tac cua ca trang: GOC VUONG (radius 0), duong ke 1px trang mo,
-   chi mot mau nhan. Rieng ban phim dan giu mau that cua phim.
-   ══════════════════════════════════════════════════════════════════════ */
-
 .app {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -183,7 +174,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 28px rgba(236, 48, 19, 0.5);
+  box-shadow: 0 0 28px rgba(18, 96, 71, 0.15);
   flex: none;
 }
 .btn-play:hover {
@@ -404,7 +395,7 @@
 
 .panel {
   border-top: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface);
   padding: 14px var(--pad-x);
   max-width: var(--wrap);
   margin: 0 auto;
@@ -492,18 +483,47 @@
 .sheet {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  background: #171615;
+  overflow: auto;
+  background: var(--surface-tint);
   border-bottom: 1px solid var(--line);
-  padding: 18px var(--pad-x) 28px;
+  padding: clamp(10px, 2vw, 22px) clamp(8px, 2.5vw, 30px);
   scrollbar-width: thin;
 }
-.sheet-system {
+.sheet-page {
   max-width: 1180px;
-  margin: 0 auto 14px;
+  margin: 0 auto;
+}
+.sheet-system {
+  --sheet-ink: #182a22;
+  --sheet-staff: #52675c;
   display: block;
   width: 100%;
+  margin-bottom: 12px;
+  border: 1px solid #c9d8cb;
+  border-radius: 13px;
+  background: #fffef8;
+  color: var(--sheet-ink);
+  font-family: var(--font-b);
 }
+.sheet-system:last-child { margin-bottom: 0; }
+.sheet-current-bar { fill: #e9f3e9; }
+.sheet-measure { fill: #304b3e; font-size: 12px; font-weight: 700; }
+.sheet-staff-lines { stroke: var(--sheet-staff); stroke-width: 1; }
+.sheet-clef { fill: var(--sheet-ink); font-family: 'Bravura', 'Noto Music', 'Apple Symbols', serif; }
+.sheet-meter { fill: var(--sheet-ink); font-size: 19px; font-weight: 800; }
+.sheet-cursor { stroke: #137454; stroke-width: 2; opacity: 0.7; }
+.sheet-right-hand { --note-ink: #143d2f; --label-tint: #edf6ee; --label-active: #c0e6ce; }
+.sheet-left-hand { --note-ink: #49301e; --label-tint: #faf0e2; --label-active: #f1d8b6; }
+.sheet-note { color: var(--note-ink); }
+.sheet-ledger { stroke: var(--sheet-staff); }
+.sheet-stem { stroke: currentColor; stroke-width: 1.8; }
+.sheet-head { stroke: currentColor; stroke-width: 1.2; fill: currentColor; }
+.sheet-head.is-open { stroke-width: 2; fill: #fffef8; }
+.sheet-accidental { fill: currentColor; font-size: 18px; }
+.sheet-finger { fill: currentColor; font-size: 11px; font-weight: 600; }
+.sheet-note-label rect { fill: var(--label-tint); }
+.sheet-note-label text { fill: currentColor; font-size: 14px; font-weight: 700; }
+.sheet-note.is-active .sheet-note-label rect { fill: var(--label-active); stroke: currentColor; stroke-width: 1.25; }
 .sheet-empty {
   color: var(--n-500);
   font-size: 13px;
@@ -522,7 +542,7 @@
 /* O che do ban nhac, canvas chi con dai ban phim — van cao va ro rang. */
 .stage.is-keys-only {
   flex: none;
-  height: clamp(150px, 24vh, 260px);
+  height: clamp(82px, 20dvh, 186px);
 }
 .stage-canvas {
   display: block;
@@ -536,7 +556,7 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 8, 8, 0.72);
+  background: rgba(16, 35, 27, 0.64);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: flex;
@@ -546,13 +566,13 @@
   z-index: 100;
 }
 .modal {
-  background: #1a1918;
+  background: var(--surface);
   border: 1px solid var(--line);
   width: min(560px, 100%);
   max-height: 86vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 30px 90px rgba(16, 35, 27, 0.2);
 }
 .modal-wide {
   width: min(820px, 100%);
@@ -705,7 +725,7 @@
   accent-color: var(--color-accent);
 }
 
-/* Ba duong dua bai vao: tep / link / dan chu */
+/* Nguon them bai */
 .imp-tabs {
   margin-bottom: 16px;
   width: fit-content;
@@ -757,7 +777,7 @@
 .dropzone.is-over {
   border-color: var(--color-accent);
   color: var(--color-text);
-  background: rgba(236, 48, 19, 0.06);
+  background: var(--surface-tint);
 }
 
 .preview {
@@ -808,13 +828,13 @@
   border: 1px solid var(--line);
 }
 .swatch-r {
-  background: var(--color-accent);
+  background: #a0d7b5;
 }
 .swatch-l {
-  background: rgba(255, 255, 255, 0.72);
+  background: #f3d17f;
 }
 .swatch-hint {
-  background: var(--color-accent);
+  background: #a0d7b5;
   border-color: #fff;
 }
 .swatch-bad {
@@ -861,4 +881,58 @@
     align-items: flex-start;
     gap: 0;
   }
+}
+
+.btn, .btn-play, .seg, .panel, .field input, .search, .imp-paste {
+  border-radius: 9px;
+}
+.seg-btn:first-child { border-radius: 8px 0 0 8px; }
+.seg-btn:last-child { border-radius: 0 8px 8px 0; }
+.modal { border-radius: 20px; }
+.dropzone { border-radius: 14px; }
+.imp-tabs { max-width: 100%; flex-wrap: wrap; }
+.progress input[type='range']::-webkit-slider-thumb { background: var(--color-accent); }
+.progress input[type='range']::-moz-range-thumb { background: var(--color-accent); }
+.swatch-hint { border-color: var(--color-accent); }
+.banner-error { color: #842d24; background: #fbeae5; border-color: #ecc1b7; }
+.banner-warn { color: #69490d; background: #f9efda; border-color: #e9d8ad; }
+
+.photo-import p { color: var(--n-700); margin: 0 0 14px; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.photo-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
+.photo-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.photo-file:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.photo-preview { margin: 14px 0; }
+.photo-preview summary { color: var(--color-accent); cursor: pointer; font-weight: 700; }
+.photo-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  padding: 6px;
+  margin-top: 8px;
+  background: var(--n-100);
+  border-radius: 9px;
+}
+.photo-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0 12px; }
+.photo-options select, .photo-notes input, .photo-notes select {
+  min-height: 40px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  padding: 6px 8px;
+}
+.photo-review { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.photo-review h3 { margin: 0 0 4px; }
+.photo-import > .banner { margin-top: 12px; }
+.photo-notes { max-height: 28rem; overflow: auto; margin-bottom: 12px; }
+.photo-notes table { border-collapse: collapse; width: 100%; min-width: 365px; font-size: 13px; }
+.photo-notes :is(th, td) { text-align: left; padding: 5px; border-bottom: 1px solid var(--line); }
+.photo-notes th { position: sticky; top: 0; background: var(--surface); }
+@media (max-width: 560px) {
+  .modal-backdrop { padding: 10px; }
+  .modal-body, .modal-head { padding-inline: 12px; }
+  .imp-tabs .seg-btn { padding-inline: 8px; }
 }

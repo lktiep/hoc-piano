@@ -1,12 +1,4 @@
-/**
- * Trang chu — dung theo thiet ke "Trang Chu.dc.html" (he Modernist).
- *
- * Moi con so va moi duong dan tren trang deu noi voi du lieu that cua ung dung:
- * so bai lay tu kho bai, cac muc lo trinh dem theo do kho, cac nut mo dung
- * phong luyen / thu vien / lo trinh / hop thoai them bai.
- */
-
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { SiteFoot, SiteNav } from './SiteNav'
 import { levelGroup, type LevelGroup } from '../catalog'
 import type { Route } from '../routes'
@@ -50,9 +42,19 @@ interface HomeProps {
   go: (route: Route) => void
   onOpenImport: () => void
   onOpenSong: (id: string) => void
+  onOpenPhoto: () => void
 }
 
-export function Home({ index, localSongs, go, onOpenImport, onOpenSong }: HomeProps) {
+export function Home({ index, localSongs, go, onOpenImport, onOpenSong, onOpenPhoto }: HomeProps) {
+  const [offlineReady, setOfflineReady] = useState(false)
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const worker = navigator.serviceWorker
+    const sync = () => setOfflineReady(Boolean(worker.controller))
+    sync()
+    worker.addEventListener('controllerchange', sync)
+    return () => worker.removeEventListener('controllerchange', sync)
+  }, [])
   const ids = new Set<string>()
   const levels: number[] = []
   for (const s of [...index, ...localSongs]) {
@@ -69,11 +71,10 @@ export function Home({ index, localSongs, go, onOpenImport, onOpenSong }: HomePr
       {/* ----------------------------------------------------------------- hero */}
       <section className="hm-hero">
         <div className="hm-rise">
-          <div className="hm-kicker">TRANG TẬP ĐÀN CHO BÉ · PHÍM TO RÕ RÀNG</div>
-          <h1>Học piano bằng cách chơi thật.</h1>
+          <div className="hm-kicker">PHÒNG TẬP PIANO CHO BÉ</div>
+          <h1>Chơi piano<br /> <em>từng nốt một.</em></h1>
           <p className="hm-lead">
-            Nốt nhạc rơi đúng cột của phím đàn, tên nốt Đô Rê Mi ghi to trên từng phím. Bài nhạc đứng chờ tới khi bé
-            bấm đúng rồi mới chạy tiếp — nên bé tập một mình cũng không bị bỏ lại.
+            Nhìn nốt rơi, bấm phím sáng. Bài nhạc chờ bé bấm đúng rồi mới đi tiếp, để bé tự tập theo nhịp của mình.
           </p>
           <div className="hm-hero-actions">
             <button className="hm-btn-lg" onClick={() => go('player')}>
@@ -83,28 +84,26 @@ export function Home({ index, localSongs, go, onOpenImport, onOpenSong }: HomePr
                 <path d="M13 5l7 7-7 7" />
               </svg>
             </button>
-            <button className="hm-btn-ghost" onClick={() => go('library')}>
-              XEM THƯ VIỆN
+            <button className="hm-btn-ghost" onClick={onOpenPhoto}>
+              Chụp bản nhạc
             </button>
           </div>
         </div>
 
         <div className="hm-rise-2">
-          <div className="hm-demo">
-            <div className="hm-staff">
-              <svg viewBox="0 0 480 130" aria-hidden="true">
-                {[25, 45, 65, 85, 105].map((y) => (
-                  <line key={y} x1="10" y1={y} x2="470" y2={y} />
-                ))}
-                {KEY_NAMES.map((_, i) => (
-                  <circle key={i} cx={50 + i * 56} cy={105 - i * 10} r="8" style={lane(i)} />
-                ))}
-              </svg>
+          <div className="hm-demo" aria-hidden="true">
+            <div className="hm-demo-head"><span>Âm giai Đô trưởng</span><span>Đô · Rê · Mi</span></div>
+            <div className="hm-demo-lanes">
+              {KEY_NAMES.map((_, i) => (
+                <div key={i} className="hm-demo-lane" style={lane(i)}>
+                  <i style={{ height: NOTE_HEIGHTS[i] * 0.63 }} />
+                </div>
+              ))}
             </div>
             <Keyboard />
           </div>
           <div className="hm-demo-foot">
-            <span>GAM ĐÔ TRƯỞNG · PHÍM SÁNG THEO NỐT</span>
+            <span>Nốt rơi · phím sáng</span>
             <button className="hm-more" onClick={() => onOpenSong('thang-am-do-truong')}>
               THỬ NGAY →
             </button>
@@ -145,8 +144,7 @@ export function Home({ index, localSongs, go, onOpenImport, onOpenSong }: HomePr
             <div className="hm-step-num">01</div>
             <h3>Chọn bản nhạc</h3>
             <p>
-              Dân ca, đồng dao và nhạc cổ điển xếp sẵn theo độ khó. Muốn bài nào khác thì tải bản nhạc từ MuseScore rồi
-              thả thẳng vào trang.
+              Chọn bài trong thư viện hoặc chụp bản nhạc in để tạo bài tập của riêng bé.
             </p>
             <button className="hm-more" onClick={() => go('library')}>
               MỞ THƯ VIỆN →
@@ -222,7 +220,8 @@ export function Home({ index, localSongs, go, onOpenImport, onOpenSong }: HomePr
       <section className="hm-cta-band">
         <div className="hm-cta-inner">
           <h2>Ngồi vào đàn hôm nay.</h2>
-          <p>Không cần đăng nhập, không cần cài gì. Mở trang lên là bấm được — kể cả khi mất mạng.</p>
+          <p>Thêm vào màn hình chính trên iPad và mở ứng dụng một lần khi có mạng để chuẩn bị luyện ngoại tuyến.</p>
+          {offlineReady && <p className="hm-offline-ready" role="status">✓ Đã sẵn sàng luyện ngoại tuyến</p>}
           <div className="hm-cta-actions">
             <button className="hm-btn-white" onClick={() => go('player')}>
               BẮT ĐẦU TẬP NGAY

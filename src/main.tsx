@@ -14,3 +14,10 @@ createRoot(el).render(
     <App />
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
+  const workerUrl = new URL('sw.js', document.baseURI)
+  navigator.serviceWorker.register(workerUrl).catch((error: unknown) => {
+    console.warn('Không chuẩn bị được chế độ ngoại tuyến.', error)
+  })
+}

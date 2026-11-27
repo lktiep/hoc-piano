@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react'
 import { Modal } from './Modal'
+import { PhotoImport } from './PhotoImport'
 import { ACCEPTED_EXTENSIONS, importSongBytes, importSongFile, importSongText } from '../music/importSong'
 import { fetchScore } from '../music/fetchScore'
 import { downloadSongJson } from '../songLibrary'
-import type { Song } from '../types'
+import type { Song, StageView } from '../types'
 
 export interface ImportDialogProps {
   onClose: () => void
-  onImported: (song: Song) => void
+  onImported: (song: Song, photoView?: StageView) => void
+  startWithPhoto?: boolean
 }
 
-/** Ba duong dua bai vao: tep co san, link tren mang, hoac chu dan thang. */
-type Source = 'file' | 'link' | 'text'
+type Source = 'photo' | 'file' | 'link' | 'text'
 
 const TABS: { key: Source; label: string }[] = [
+  { key: 'photo', label: 'TỪ ẢNH' },
   { key: 'file', label: 'TỪ TỆP' },
   { key: 'link', label: 'TỪ LINK' },
   { key: 'text', label: 'DÁN NỘI DUNG' },
@@ -28,8 +30,8 @@ Q:1/4=96
 K:C
 C D E C | C D E C | E F G2 | E F G2 |`
 
-export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
-  const [tab, setTab] = useState<Source>('file')
+export function ImportDialog({ onClose, onImported, startWithPhoto }: ImportDialogProps) {
+  const [tab, setTab] = useState<Source>(startWithPhoto ? 'photo' : 'file')
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,10 +85,14 @@ export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
     <Modal title="Thêm bài mới" onClose={onClose} wide>
       <div className="seg imp-tabs">
         {TABS.map((t) => (
-          <button key={t.key} className={`seg-btn ${tab === t.key ? 'is-on' : ''}`} onClick={() => setTab(t.key)}>
+          <button key={t.key} className={`seg-btn ${tab === t.key ? 'is-on' : ''}`} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
             {t.label}
           </button>
         ))}
+      </div>
+
+      <div hidden={tab !== 'photo'}>
+        <PhotoImport onImported={onImported} />
       </div>
 
       {tab === 'file' && (
@@ -198,60 +204,64 @@ export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
         </>
       )}
 
-      <label className="field imp-source">
-        <span>Link nguồn (không bắt buộc, chỉ để ghi nhớ lấy bài ở đâu)</span>
-        <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://musescore.com/..." />
-      </label>
-
-      <label className="checkline">
-        <input type="checkbox" checked={expandRepeats} onChange={(e) => setExpandRepeats(e.target.checked)} /> Trải dấu nhắc lại thành đầy
-        đủ ô nhịp
-      </label>
-
-      {error && <div className="banner banner-error">{error}</div>}
-      {warnings.length > 0 && (
-        <div className="banner banner-warn">
-          {warnings.map((w, i) => (
-            <div key={i}>{w}</div>
-          ))}
-        </div>
-      )}
-
-      {preview && stats && (
-        <div className="preview">
-          <label className="field">
-            <span>Tên bài</span>
-            <input value={preview.title} onChange={(e) => setPreview({ ...preview, title: e.target.value })} />
+      {tab !== 'photo' && (
+        <>
+          <label className="field imp-source">
+            <span>Link nguồn (không bắt buộc, chỉ để ghi nhớ lấy bài ở đâu)</span>
+            <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://musescore.com/..." />
           </label>
-          <div className="preview-stats">
-            <span>
-              <b>{stats.notes}</b> nốt
-            </span>
-            <span>
-              tay phải <b>{stats.right}</b>
-            </span>
-            <span>
-              tay trái <b>{stats.left}</b>
-            </span>
-            <span>
-              nhịp <b>{preview.timeSignature[0]}/{preview.timeSignature[1]}</b>
-            </span>
-            <span>
-              <b>{Math.round(preview.bpm)}</b> bpm
-            </span>
-            <span>
-              <b>{Math.round(stats.beats / (((preview.timeSignature[0] * 4) / preview.timeSignature[1]) || 4))}</b> ô nhịp
-            </span>
-          </div>
-          <div className="preview-actions">
-            <button className="btn btn-primary" onClick={() => onImported(preview)}>
-              Thêm vào danh sách và chơi
-            </button>
-            <button className="btn" onClick={() => downloadSongJson(preview)} title="Lưu file JSON để đưa vào thư mục public/songs">
-              ⭳ Tải JSON
-            </button>
-          </div>
-        </div>
+
+          <label className="checkline">
+            <input type="checkbox" checked={expandRepeats} onChange={(e) => setExpandRepeats(e.target.checked)} /> Trải dấu nhắc lại thành đầy
+            đủ ô nhịp
+          </label>
+
+          {error && <div className="banner banner-error">{error}</div>}
+          {warnings.length > 0 && (
+            <div className="banner banner-warn">
+              {warnings.map((w, i) => (
+                <div key={i}>{w}</div>
+              ))}
+            </div>
+          )}
+
+          {preview && stats && (
+            <div className="preview">
+              <label className="field">
+                <span>Tên bài</span>
+                <input value={preview.title} onChange={(e) => setPreview({ ...preview, title: e.target.value })} />
+              </label>
+              <div className="preview-stats">
+                <span>
+                  <b>{stats.notes}</b> nốt
+                </span>
+                <span>
+                  tay phải <b>{stats.right}</b>
+                </span>
+                <span>
+                  tay trái <b>{stats.left}</b>
+                </span>
+                <span>
+                  nhịp <b>{preview.timeSignature[0]}/{preview.timeSignature[1]}</b>
+                </span>
+                <span>
+                  <b>{Math.round(preview.bpm)}</b> bpm
+                </span>
+                <span>
+                  <b>{Math.round(stats.beats / (((preview.timeSignature[0] * 4) / preview.timeSignature[1]) || 4))}</b> ô nhịp
+                </span>
+              </div>
+              <div className="preview-actions">
+                <button className="btn btn-primary" onClick={() => onImported(preview)}>
+                  Thêm vào danh sách và chơi
+                </button>
+                <button className="btn" onClick={() => downloadSongJson(preview)} title="Lưu file JSON để đưa vào thư mục public/songs">
+                  ⭳ Tải JSON
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </Modal>
   )

@@ -1,11 +1,3 @@
-/**
- * Thanh dieu huong va chan trang dung chung cho ca bon trang.
- *
- * Ban thiet ke ve o day mot cap nut "DANG NHAP / MO KHOA PRO". Trang nay
- * khong co tai khoan va khong ban gi ca, nen cho do dat hai viec that su
- * dung duoc: them bai cua be, va vao thang phong luyen.
- */
-
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { BRAND, ROUTE_HASH, type Route } from '../routes'
 
@@ -50,11 +42,12 @@ export function SiteNav({ current, go, onOpenImport, right }: SiteNavProps) {
   return (
     <header className="hm-nav">
       <Brand go={go} />
-      <nav className="hm-nav-links">
+      <nav className="hm-nav-links" aria-label="Điều hướng chính">
         {LINKS.map((l) => (
           <a
             key={l.route}
             className={l.route === current ? 'is-current' : undefined}
+            aria-current={l.route === current ? 'page' : undefined}
             href={ROUTE_HASH[l.route]}
             onClick={nav(l.route)}
           >

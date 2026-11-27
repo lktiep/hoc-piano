@@ -1,17 +1,3 @@
-/* ══════════════════════════════════════════════════════════════════════════
-   Nen chung cua ca trang — he thiet ke "Modernist" nhap tu claude.ai/design.
-
-   Dac trung: nen gan den #131211, chu Archivo dam, GOC VUONG TUYET DOI
-   (radius = 0), duong ke manh 1px trang mo, mot mau nhan do cam duy nhat.
-
-   Tep nay giu nhung gi CA BON trang dung chung: pho chu, bien mau, thanh
-   dieu huong, cac kieu nut, chan trang. Rieng tung trang nam o home.css,
-   library.css, roadmap.css va styles.css (phong luyen).
-
-   Moi lop deu co tien to `hm-` (home/modernist) de khong dung ten voi cac
-   lop cu cua phong luyen (.btn, .seg, .chip, .panel...).
-   ══════════════════════════════════════════════════════════════════════ */
-
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
@@ -43,26 +29,28 @@
 /* ------------------------------------------------------------------ token */
 
 :root {
-  --color-bg: #131211;
-  --color-text: #efedec;
-  --color-accent: #ec3013;
-  --color-accent-600: #ff5a3d;
-  --color-accent-700: #ff7a5c;
-  --n-100: rgba(255, 255, 255, 0.055);
-  --n-200: rgba(255, 255, 255, 0.09);
-  --n-300: rgba(255, 255, 255, 0.16);
-  --n-400: rgba(255, 255, 255, 0.28);
-  --n-500: rgba(255, 255, 255, 0.45);
-  --n-600: rgba(255, 255, 255, 0.58);
-  --n-700: rgba(255, 255, 255, 0.76);
-  --line: rgba(255, 255, 255, 0.16);
+  --color-bg: #f6f9f3;
+  --color-text: #172b24;
+  --color-accent: #126047;
+  --color-accent-600: #0c503b;
+  --color-accent-700: #174f3e;
+  --surface: #ffffff;
+  --surface-tint: #e7f2e6;
+  --instrument: #182f28;
+  --n-100: rgba(22, 64, 48, 0.045);
+  --n-200: rgba(22, 64, 48, 0.08);
+  --n-300: rgba(22, 64, 48, 0.15);
+  --n-400: rgba(22, 64, 48, 0.32);
+  --n-500: #526b60;
+  --n-600: #465f54;
+  --n-700: #354f43;
+  --line: #d5e2d6;
   --font-h: 'Archivo', ui-sans-serif, system-ui, sans-serif;
   --font-b: 'Archivo', ui-sans-serif, system-ui, sans-serif;
-  --wrap: 1560px;
-  --pad-x: clamp(20px, 4vw, 48px);
-  /* Phim dan: giu dung mau cua ban thiet ke, dung ca o canvas phong luyen */
-  --key-white: #f6f4f3;
-  --key-black: #0b0a09;
+  --wrap: 1280px;
+  --pad-x: clamp(18px, 4vw, 48px);
+  --key-white: #faf8ef;
+  --key-black: #14251f;
 }
 
 *,
@@ -88,12 +76,16 @@ body {
 }
 
 ::selection {
-  background: rgba(236, 48, 19, 0.28);
+  background: #d3e9d3;
 }
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -104,8 +96,9 @@ input:focus-visible {
    Phong luyen dung `.app` vi no cao dung bang man hinh. */
 .site {
   min-height: 100vh;
+  min-height: 100dvh;
   background:
-    radial-gradient(1100px 560px at 82% -6%, rgba(236, 48, 19, 0.13), transparent 60%),
+    radial-gradient(850px 580px at 83% 0%, #e5f2e4, transparent 73%),
     var(--color-bg);
 }
 
@@ -171,9 +164,9 @@ input:focus-visible {
   align-items: center;
   gap: clamp(14px, 2.5vw, 36px);
   padding: 0 var(--pad-x);
-  height: 58px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(19, 18, 17, 0.72);
+  min-height: 65px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(246, 249, 243, 0.93);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   white-space: nowrap;
@@ -209,7 +202,7 @@ input:focus-visible {
 
 .hm-nav-links {
   display: flex;
-  gap: clamp(12px, 1.8vw, 26px);
+  gap: 4px;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -222,8 +215,7 @@ input:focus-visible {
 }
 .hm-nav-links a.is-current {
   color: var(--color-accent);
-  border-bottom: 2px solid var(--color-accent);
-  padding-bottom: 2px;
+  background: var(--surface-tint);
 }
 
 .hm-nav-right {
@@ -285,7 +277,7 @@ input:focus-visible {
   border: none;
   font-family: var(--font-b);
   cursor: pointer;
-  box-shadow: 0 8px 34px rgba(236, 48, 19, 0.4);
+  box-shadow: 0 8px 34px rgba(18, 96, 71, 0.13);
 }
 .hm-btn-lg:hover {
   background: var(--color-accent-600);
@@ -299,7 +291,7 @@ input:focus-visible {
 }
 
 .hm-btn-ghost {
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid var(--line);
   background: none;
   color: var(--color-text);
   font-weight: 700;
@@ -399,8 +391,14 @@ input:focus-visible {
   font-size: 15px;
 }
 .hm-foot-brand .hm-brand-mark {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+.hm-foot-brand .hm-brand-mark::before {
+  width: 10px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, #f2f6e7 0 2px, transparent 2px 4px);
 }
 .hm-foot a,
 .hm-foot .hm-link-btn {
@@ -424,9 +422,6 @@ input:focus-visible {
   .hm-nav-links {
     font-size: 12px;
   }
-  .hm-nav-right .hm-link-btn {
-    display: none;
-  }
   .hm-btn {
     padding: 9px 14px;
     font-size: 11px;
@@ -437,10 +432,45 @@ input:focus-visible {
   }
 }
 
-/* Man hinh dien thoai: bo hang lien ket tren thanh dieu huong. Cho no co lai
-   thi chu bi cat do dang sau cai nut, ma mo cac trang khac tu chan trang duoc. */
-@media (max-width: 560px) {
-  .hm-nav-links {
-    display: none;
+.hm-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.hm-brand-mark::before {
+  content: '';
+  width: 16px;
+  height: 14px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #f2f6e7 0 4px, transparent 4px 6px);
+}
+.hm-nav-links a {
+  display: block;
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.hm-btn, .hm-btn-ghost, .hm-btn-lg, .hm-btn-white, .hm-btn-outline {
+  border-radius: 12px;
+}
+.hm-btn, .hm-btn-ghost, .hm-btn-lg, .btn, .seg-btn, .lb-row, .rm-card, .hm-level {
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+@media (max-width: 960px) {
+  .hm-nav-right > .hm-btn { display: none; }
+  .hm-nav { gap: 12px; }
+  .hm-nav-right { gap: 10px; }
+  .hm-nav-links a { padding-inline: 8px; }
+}
+@media (max-width: 840px) {
+  .hm-nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding-block: 7px;
   }
+  .hm-nav-right { grid-column: 2; grid-row: 1; gap: 8px; }
+  .hm-nav-links { grid-column: 1 / -1; grid-row: 2; margin-top: 4px; }
+  .hm-nav-links a { padding-inline: 8px; }
 }

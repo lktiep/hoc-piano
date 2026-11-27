@@ -17,7 +17,7 @@ import { padToOctaves, pitchClass } from './music/notes'
 import { clearProgress, loadProgress, markDone, markOpened, type Progress } from './progress'
 import { ROUTE_HASH, routeFromHash, type Route } from './routes'
 import { deleteLocalSong, loadLocalSongs, loadSongFile, loadSongIndex, saveLocalSong } from './songLibrary'
-import type { Settings, Song, SongIndexEntry } from './types'
+import type { Settings, Song, SongIndexEntry, StageView } from './types'
 
 const SETTINGS_KEY = 'hoc-piano.settings.v2'
 const LAST_SONG_KEY = 'hoc-piano.lastSong.v1'
@@ -102,6 +102,7 @@ export default function App() {
   const [midiStatus, setMidiStatus] = useState<MidiStatus>({ supported: false, connected: false, devices: [] })
   const [showPicker, setShowPicker] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  const [startWithPhoto, setStartWithPhoto] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [wideKeyboard, setWideKeyboard] = useState(false)
 
@@ -304,10 +305,10 @@ export default function App() {
     }
   }, [])
 
-  const onImported = useCallback((imported: Song) => {
+  const onImported = useCallback((imported: Song, photoView?: StageView) => {
     setLocalSongs(saveLocalSong(imported))
     setSong(imported)
-    setSettings((s) => ({ ...s, loop: null, transpose: 0 }))
+    setSettings((s) => ({ ...s, loop: null, transpose: 0, ...(photoView ? { view: photoView, hands: 'both', mode: 'wait' } : {}) }))
     setShowImport(false)
   }, [])
 
@@ -330,9 +331,16 @@ export default function App() {
   )
 
   const openImportFromPage = useCallback(() => {
+    setStartWithPhoto(false)
     setShowImport(true)
     go('player')
   }, [go])
+
+  const openPhotoFromHome = () => {
+    setStartWithPhoto(true)
+    setShowImport(true)
+    go('player')
+  }
 
   const totalMeasures = player.timeline?.measureCount ?? 1
 
@@ -344,6 +352,7 @@ export default function App() {
         go={go}
         onOpenImport={openImportFromPage}
         onOpenSong={openSong}
+        onOpenPhoto={openPhotoFromHome}
       />
     )
   }
@@ -388,7 +397,7 @@ export default function App() {
         midiStatus={midiStatus}
         onConnectMidi={() => void midiRef.current?.connect()}
         onOpenPicker={() => setShowPicker(true)}
-        onOpenImport={() => setShowImport(true)}
+        onOpenImport={openImportFromPage}
         onOpenHelp={() => setShowHelp(true)}
         go={go}
         wideKeyboard={wideKeyboard}
@@ -420,11 +429,11 @@ export default function App() {
           onClose={() => setShowPicker(false)}
           onOpenImport={() => {
             setShowPicker(false)
-            setShowImport(true)
+            openImportFromPage()
           }}
         />
       )}
-      {showImport && <ImportDialog onClose={() => setShowImport(false)} onImported={onImported} />}
+      {showImport && <ImportDialog startWithPhoto={startWithPhoto} onClose={() => setShowImport(false)} onImported={onImported} />}
       {showHelp && <HelpDialog onClose={() => setShowHelp(false)} baseC={baseC} />}
     </div>
   )
