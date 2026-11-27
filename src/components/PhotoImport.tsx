@@ -1,3 +1,4 @@
+import type { GlyphName } from '../music/notationSymbols'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { fullVietnameseName, MAX_MIDI, MIN_MIDI } from '../music/notes'
 import type { PhotoLayout, PhotoScoreOptions } from '../music/photoScore'
@@ -15,12 +16,21 @@ const PITCH_OPTIONS = Array.from({ length: MAX_MIDI - MIN_MIDI + 1 }, (_, i) => 
   return <option key={midi} value={midi}>{fullVietnameseName(midi)}</option>
 })
 
+const MARK_LABELS = {
+  articAccentAbove:'Nhấn mạnh',articStaccatoAbove:'Staccato',articTenutoAbove:'Tenuto',
+  articMarcatoAbove:'Marcato',articStaccatissimoAbove:'Staccatissimo',fermataAbove:'Dấu ngân',
+  ornamentTrill:'Trill',ornamentTurn:'Turn',ornamentMordent:'Mordent',
+  dynamicPP:'pp',dynamicPiano:'p',dynamicMP:'mp',dynamicMF:'mf',dynamicForte:'f',dynamicFF:'ff',
+  keyboardPedalPed:'Đạp pedal',keyboardPedalUp:'Nhả pedal',segno:'Segno',coda:'Coda',
+} satisfies Partial<Record<GlyphName,string>>
 const DURATIONS = [
+  [1/256,'Nốt 1/1024'], [1/128,'Nốt 1/512'], [1/64,'Nốt 1/256'], [1/32,'Nốt 1/128'],
+  [1/16,'Móc tư'], [0.09375,'Móc tư chấm dôi'], [0.125,'Móc ba'], [0.1875,'Móc ba chấm dôi'],
   [0.25, 'Móc kép'], [0.375, 'Móc kép chấm dôi'], [0.5, 'Móc đơn'], [0.75, 'Móc đơn chấm dôi'],
   [1, 'Nốt đen'], [1.5, 'Nốt đen chấm dôi'], [2, 'Nốt trắng'], [3, 'Nốt trắng chấm dôi'],
   [4, 'Nốt tròn'], [6, 'Nốt tròn chấm dôi'],
 ] as const
-type Result = { notes: SongNote[]; rests: ScoreRest[]; keyFifths: number; systemStarts: number[] } | { error: string }
+type Result = { notes: SongNote[]; rests: ScoreRest[]; keyFifths: number; systemStarts: number[]; measureCount: number; detectedMeter?: [number,number] } | { error: string }
 
 async function readPixels(url: string) {
   const image = new Image()
@@ -51,7 +61,8 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
   const [rests,setRests] = useState<ScoreRest[]>([])
   const [photo, setPhoto] = useState('')
   const [layout, setLayout] = useState<PhotoLayout>('auto')
-  const [meter, setMeter] = useState('4/4')
+  const [meter, setMeter] = useState('auto')
+  const [detectedMeter,setDetectedMeter] = useState<string>()
   const [keyFifths, setKeyFifths] = useState<number | null>(null)
   const [systemStarts,setSystemStarts] = useState<number[]>([])
   const [readKey,setReadKey] = useState(0)
@@ -95,7 +106,7 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
     }
   }
 
-  const [numerator, denominator] = meter.split('/').map(Number)
+  const [numerator, denominator] = (meter==='auto' ? detectedMeter ?? '4/4' : meter).split('/').map(Number)
   const optionKey = [layout, meter, keyFifths].join(':')
   const scanChanged = Boolean(draft && reviewedOptions !== optionKey)
   const scan = async () => {
@@ -118,7 +129,9 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
         setError(result.error)
         setDraft([])
       } else {
+        setDetectedMeter(result.detectedMeter?.join('/'))
         setSystemStarts(result.systemStarts)
+        setMinimumMeasures(result.measureCount)
         setReadKey(result.keyFifths)
         setRests(result.rests)
         setDraft(result.notes.map((note) => ({ ...note, id: nextId.current++ })))
@@ -131,7 +144,7 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
       worker.onerror = () => finish({ error: 'Không khởi động được bộ đọc ảnh. Hãy tải lại ứng dụng.' })
       const pixels = await readPixels(photo)
       if (workerRef.current !== worker) return
-      const options: PhotoScoreOptions = { layout, keyFifths, fingerMask:pixels.fingerMask, beatsPerMeasure: numerator * 4 / denominator }
+      const options: PhotoScoreOptions = { layout, keyFifths, fingerMask:pixels.fingerMask, autoMeter:meter==='auto', beatsPerMeasure: meter==='auto' ? 4 : numerator * 4 / denominator }
       worker.postMessage({ ...pixels, options }, [pixels.gray.buffer,pixels.fingerMask.buffer])
     } catch {
       const message = 'Không mở được ảnh. Hãy thử chụp lại hoặc chọn ảnh JPEG/PNG.'
@@ -146,7 +159,9 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
   }
 
   const update = (id: number, change: Partial<SongNote>) => {
-    setDraft((notes) => notes?.map((note) => note.id === id ? { ...note, ...change } : note) ?? null)
+    setDraft((notes) => notes?.map((note) => note.id === id ? {
+      ...note, ...(change.d != null && change.d !== note.d && {writtenDuration:undefined,tupletCount:undefined,curve:undefined}), ...(change.m != null && change.m !== note.m && {writtenPitch:undefined,accidental:undefined}), ...change,
+    } : note) ?? null)
   }
   const selected = draft?.find((note) => note.id === selectedId)
   const draftVisible = draft != null
@@ -241,12 +256,13 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
               </label>
               <label className="field">Giọng
                 <select value={keyFifths ?? 'auto'} disabled={busy} onChange={(e) => setKeyFifths(e.target.value === 'auto' ? null : Number(e.target.value))}>
-                  <option value="auto">Tự tìm dấu thăng · chọn giọng nếu có dấu giáng</option>
+                  <option value="auto">Tự nhận hóa biểu (thăng hoặc giáng)</option>
                   {KEYS.map((key, i) => <option key={key} value={i - 7}>{key}</option>)}
                 </select>
               </label>
               <label className="field">Số chỉ nhịp
                 <select value={meter} disabled={busy} onChange={(e) => setMeter(e.target.value)}>
+                  <option value="auto">Tự đọc số chỉ nhịp</option>
                   {METERS.map((value) => <option key={value}>{value}</option>)}
                 </select>
               </label>
@@ -278,7 +294,7 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
               <header className="photo-pane-head">
                 <div>
                   <h4>Khuông nhạc vừa đọc</h4>
-                  <small>{draft.filter(n=>n.h==='R').length} nốt tay phải · {draft.filter(n=>n.h==='L').length} nốt tay trái · {visibleRests.length} dấu lặng · {KEYS[readKey+7]}</small>
+                  <small>{draft.filter(n=>n.h==='R').length} nốt tay phải · {draft.filter(n=>n.h==='L').length} nốt tay trái · {visibleRests.length} dấu lặng · {KEYS[readKey+7]} · {numerator}/{denominator}{meter==='auto' && !detectedMeter ? ' (tạm dùng)' : ''}</small>
                 </div>
                 <button className="btn btn-sm" type="button" aria-pressed={placement === 'add'}
                   onClick={() => setPlacement(placement === 'add' ? null : 'add')}>＋ Thêm nốt</button>
@@ -307,6 +323,17 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
                         {DURATIONS.map(([d, name]) => <option key={d} value={d}>{name}</option>)}
                       </select>
                     </label>
+                    <label className="field">Thêm ký hiệu
+                      <select value="" onChange={e=>{
+                        const glyph=e.target.value as keyof typeof MARK_LABELS
+                        if (glyph && !selected.marks?.some(m=>m.glyph===glyph)) update(selected.id,{
+                          marks:[...(selected.marks ?? []),{glyph,above:!glyph.startsWith('dynamic') && !glyph.startsWith('keyboard')}],
+                        })
+                      }}>
+                        <option value="">Chọn ký hiệu…</option>
+                        {Object.entries(MARK_LABELS).map(([glyph,label])=><option key={glyph} value={glyph}>{label}</option>)}
+                      </select>
+                    </label>
                     <label className="field">Ngón tay
                       <select value={selected.f ?? ''} onChange={e => update(selected.id,{f:Number(e.target.value) || undefined})}>
                         <option value="">Không ghi</option>
@@ -320,6 +347,8 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
                     </label>
                   </div>
                   <div className="photo-actions">
+                    {selected.marks?.length ? <button className="btn btn-sm" onClick={()=>update(selected.id,{marks:undefined})}>Xóa ký hiệu biểu cảm</button> : null}
+                    {selected.curve && <button className="btn btn-sm" onClick={()=>update(selected.id,{curve:undefined})}>Xóa nét nối</button>}
                     <button className="btn btn-sm" aria-pressed={placement === 'move'}
                       onClick={() => setPlacement(placement === 'move' ? null : 'move')}>Dời nốt</button>
                     <button className="btn btn-sm btn-danger" onClick={() => remove(selected.id)}>Xóa nốt</button>

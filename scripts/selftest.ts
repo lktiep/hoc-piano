@@ -6,6 +6,7 @@
  *   npm test
  */
 
+import { gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DOMParser } from '@xmldom/xmldom'
@@ -17,7 +18,7 @@ import { Player } from '../src/engine/player'
 import { parseMusicXml, slugify } from '../src/music/musicxml'
 import { midiToSong, parseMidiFile } from '../src/music/midiFile'
 import { parseAbc } from '../src/music/abc'
-import { recognizePhotoScore } from '../src/music/photoScore'
+import { recognizePhotoScore, readPhotoNotation } from '../src/music/photoScore'
 import { parseMscx } from '../src/music/mscz'
 import { extractZipScore, looksLikeAbc, validateSong } from '../src/music/importSong'
 import { nameFromUrl, normalizeScoreUrl } from '../src/music/fetchScore'
@@ -960,6 +961,33 @@ suite('Doc anh ban nhac ngoai tuyen')
     rejected = true
   }
   ok(rejected, 'anh trang bao khong tim thay khuong nhac')
+}
+
+// Engraved two-bar raster with a tied F sharp, accent, forte and two rests.
+{
+  const raster = gunzipSync(readFileSync(new URL('./fixtures/printed-score-620x260.gray.gz',import.meta.url)))
+  const result = readPhotoNotation(raster,620,260,{layout:'treble',keyFifths:0,beatsPerMeasure:4})
+  eq(result.notes.map(n=>[n.t,n.m,n.d]),[[0,66,1],[1,66,1],[3,67,1],[4,65,1],[7,67,1]],
+    'photo accidentals carry within a measure and reset at its bar line')
+  eq(result.rests.map(r=>[r.t,r.d]),[[2,1],[5,2]],'quarter and half rests retain their positions')
+  eq(result.notes.flatMap(n=>n.marks?.map(m=>m.glyph) ?? []),['articAccentAbove','dynamicForte'],'recognize accent and forte')
+  eq(result.notes[0].curve,{kind:'tie',beats:1,interval:0,above:false},'recognize a printed tie')
+}
+
+{
+  const raster = gunzipSync(readFileSync(new URL('./fixtures/tuplet-620x260.gray.gz',import.meta.url)))
+  const {notes} = readPhotoNotation(raster,620,260,{layout:'treble',keyFifths:0,beatsPerMeasure:4})
+  eq(notes.slice(0,3).map(n=>[n.t,n.d,n.writtenDuration]),[[0,1/3,.5],[1/3,1/3,.5],[2/3,1/3,.5]],
+    'triplet eighths preserve written and sounding durations')
+  eq([notes[0].tupletCount,notes[3].d,notes[4].curve?.kind],[3,1.5,'crescendo'],
+    'read tuplet numeral, augmentation dot and dynamic hairpin')
+}
+
+{
+  const raster = gunzipSync(readFileSync(new URL('./fixtures/flags-620x260.gray.gz',import.meta.url)))
+  const {notes} = readPhotoNotation(raster,620,260,{layout:'treble',keyFifths:0,beatsPerMeasure:4})
+  eq(notes.map(n=>n.d),[.5,.25,.125,.0625,.5,.25,.125,.0625],
+    'isolated eighth through sixty-fourth flags produce one note per stem')
 }
 
 // ------------------------------------------------------------------- ket qua

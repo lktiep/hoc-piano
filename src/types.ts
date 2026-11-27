@@ -1,3 +1,4 @@
+import type { Alteration, GlyphName, RestName } from './music/notationSymbols'
 /** Kieu du lieu dung chung cho toan bo app. */
 
 export type Hand = 'L' | 'R'
@@ -17,6 +18,12 @@ export interface SongNote {
   /** tay trai / tay phai */
   h: Hand
   /** so ngon tay (1 = ngon cai ... 5 = ngon ut), neu ban nhac co ghi */
+  writtenDuration?: number
+  tupletCount?: number
+  curve?: { kind: 'tie' | 'slur' | 'crescendo' | 'diminuendo'; beats: number; interval: number; above: boolean }
+  writtenPitch?: number
+  accidental?: Alteration
+  marks?: { glyph: GlyphName; above: boolean }[]
   circled?: number
   beam?: boolean
   stemUp?: boolean
@@ -29,7 +36,7 @@ export interface TempoEvent {
   bpm: number
 }
 
-export interface ScoreRest { t: number; d: number; h: Hand; kind: 'measure' | 'quarter' }
+export interface ScoreRest { t: number; d: number; h: Hand; kind: 'measure' | 'quarter' | RestName }
 
 export interface Song {
   keyFifths?: number

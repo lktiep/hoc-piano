@@ -137,6 +137,13 @@ hoá tạm thời, dấu nối và đoạn nhắc lại. Có thể chỉnh bản
 sửa hoặc xoá nốt trực tiếp trên khuông cạnh ảnh gốc. Với bản phức tạp, MusicXML giữ được nhiều
 thông tin ký âm hơn ảnh chụp.
 
+Bản dựng dùng phông Bravura đi kèm ứng dụng cho đầu nốt, móc và dấu lặng.
+Bộ đọc so khớp hình in theo đơn vị khe khuông, kiểm tra dấu hóa trong từng ô,
+đầu nét luyến/nối, chấm dôi, nhóm móc và số liên. Phần duyệt cho sửa cao độ,
+trường độ, ngón tay và các ký hiệu biểu cảm. Dấu pedal và sắc thái được ghi
+trên khuông. Với nhiều bè đan nhau, dấu chuyển đoạn, hoặc nét nối qua dòng,
+hãy đối chiếu ảnh trước khi lưu bài.
+
 #### Dùng trên iPad khi không có mạng
 
 Mở bản dựng qua HTTPS trong Safari, chọn **Chia sẻ → Thêm vào màn hình chính**,

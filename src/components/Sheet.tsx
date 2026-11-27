@@ -1,3 +1,4 @@
+import { shapes } from '../music/notationSymbols'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Player } from '../engine/player'
 import type { Timeline } from '../engine/timeline'
@@ -9,8 +10,8 @@ const STAFF_HEIGHT = 4 * STAFF_SPACE
 const STAFF_LEFT = 16
 const BAR_LEFT = 80
 const RIGHT_MARGIN = 16
-const NOTE_INSET = 22
-const STEM_OFFSET = 5.4
+const NOTE_INSET = 12
+const STEM_OFFSET = STAFF_SPACE * 0.53
 const LABEL_WIDTH = 46
 const LABEL_HEIGHT = 21
 const LABEL_ROW = 25
@@ -25,7 +26,7 @@ function diatonic(midi: number) {
 
 const BOTTOM = { R: diatonic(64), L: diatonic(43) }
 
-type Bar = { measure: number; x: number; width: number; start: number; end: number }
+type Bar = { measure: number; x: number; width: number; start: number; end: number; columns: {beat:number; position:number}[] }
 export type EditableScoreNote = SongNote & { id: number }
 type NotationNote = SongNote & { id?: number }
 type SheetEditor = {
@@ -36,7 +37,11 @@ type SheetEditor = {
 
 const HANDS = ['R', 'L'] as const
 const NATURAL = [0, 2, 4, 5, 7, 9, 11]
-const DOTTED = new Map([[0.375, 0.25], [0.75, 0.5], [1.5, 1], [3, 2], [6, 4]])
+const DOTTED = new Map([[0.046875,0.03125],[0.09375,0.0625],[0.1875,0.125],[0.375, 0.25], [0.75, 0.5], [1.5, 1], [3, 2], [6, 4]])
+
+function flagCount(duration:number) {
+  return Math.min(8, Math.max(0,Math.round(-Math.log2(DOTTED.get(duration) ?? duration))))
+}
 
 type Placed = {
   note: NotationNote
@@ -52,7 +57,12 @@ type Placed = {
 type System = { bars: Bar[]; hands: Record<Hand, Placed[]> }
 
 function noteX(bar: Bar, beat: number) {
-  return bar.x + NOTE_INSET + ((beat - bar.start) / (bar.end - bar.start || 1)) * (bar.width - 2 * NOTE_INSET)
+  const next = bar.columns.findIndex(column => column.beat >= beat)
+  const segment = next < 0 ? bar.columns.length-1 : Math.max(1,next)
+  const right = bar.columns[segment], left = bar.columns[segment-1]
+  const u = (beat-left.beat)/(right.beat-left.beat)
+  return bar.x + NOTE_INSET + (left.position + u*(right.position-left.position))*(bar.width-2*NOTE_INSET)
+
 }
 
 function buildLayout(timeline: Timeline | null, notes: readonly NotationNote[], width: number, keyFifths: number, systemStarts?: number[]): System[] {
@@ -64,17 +74,29 @@ function buildLayout(timeline: Timeline | null, notes: readonly NotationNote[], 
   const left = BAR_LEFT + Math.abs(keyFifths)*10
   const systems: System[] = []
   const measureLayout: {bar: Bar; system: System}[] = []
+  const attacks = Array.from({length:count}, () => new Set<number>())
+  for (const note of notes) attacks[timeline.measureAt(note.t)-1]?.add(note.t)
   for (let from = 1; from <= count;) {
     const next = systemStarts?.find(m => m > from)
     const size = systemStarts?.length ? (next ?? count+1)-from : Math.min(measuresPerSystem, count - from + 1)
-    const barWidth = (width - left - RIGHT_MARGIN) / size
-    const bars = Array.from({ length: size }, (_, i) => ({
-      measure: from + i,
-      x: left + barWidth * i,
-      width: barWidth,
-      start: timeline.measureStart(from + i),
-      end: timeline.measureEnd(from + i),
-    }))
+    const bars = Array.from({length:size}, (_,i) => {
+      const measure = from+i, start = timeline.measureStart(measure), end = timeline.measureEnd(measure)
+      const beats = [...new Set([start,...attacks[measure-1],end])].sort((a,b)=>a-b)
+      let weight = 0
+      const columns = beats.map((beat,j) => {
+        if (j) weight += Math.sqrt(beat-beats[j-1])
+        return {beat, position:weight}
+      })
+      for (const column of columns) column.position /= weight || 1
+      return {measure,start,end,x:0,width:weight,columns}
+    })
+    const totalWeight = bars.reduce((sum,b) => sum+b.width,0)
+    let x = left
+    for (const bar of bars) {
+      bar.x = x
+      bar.width = 2*NOTE_INSET + bar.width/totalWeight*(width-left-RIGHT_MARGIN-size*2*NOTE_INSET)
+      x += bar.width
+    }
     const system: System = { bars, hands: { R: [], L: [] } }
     systems.push(system)
     for (const bar of bars) measureLayout.push({bar,system})
@@ -96,6 +118,10 @@ function buildLayout(timeline: Timeline | null, notes: readonly NotationNote[], 
         step = (Math.floor((note.m-Math.sign(keyFifths))/12)-1)*7+spelling
         accidental = undefined
       } else if (!accidental && altered.includes(step%7)) accidental = '♮'
+    }
+    if (note.writtenPitch != null) {
+      step = diatonic(note.writtenPitch)
+      accidental = note.accidental ? String.fromCodePoint(shapes[note.accidental].code) : undefined
     }
     const y = STAFF_HEIGHT - (step - base) * STAFF_SPACE / 2
     const ledger: number[] = []
@@ -144,6 +170,11 @@ function staffBounds(notes: Placed[], start: number, showLabels: boolean, showFi
   let max = STAFF_HEIGHT + 5
   let labelRows = 0
   for (const p of notes) {
+    if (p.note.marks?.length) {
+      const margin=STAFF_SPACE*(2+p.note.marks.length*2)
+      if (p.note.marks.some(m=>m.above)) min=Math.min(min,p.y-(p.stemUp ? 32 : 0)-margin)
+      if (p.note.marks.some(m=>!m.above)) max=Math.max(max,p.y+(p.stemUp ? 0 : 32)+margin)
+    }
     const extent = showFingers && p.note.circled ? 62 : showFingers && p.note.f ? 49 : 35
     if (showFingers && (p.note.f || p.note.circled)) { min=Math.min(min,p.y-25); max=Math.max(max,p.y+25) }
     if (p.beamEnd != null) { min = Math.min(min,p.beamEnd-26); max = Math.max(max,p.beamEnd+26) }
@@ -221,15 +252,14 @@ const SheetSystem = memo(function SheetSystem({
                 <line key={x} x1={x} x2={x} y1={top} y2={top + STAFF_HEIGHT} />
               ))}
             </g>
-            <text className="sheet-clef" aria-hidden="true" x={STAFF_LEFT + 4} y={top + STAFF_SPACE * (hand === 'R' ? 3.4 : 2.3)}
-              fontSize={STAFF_SPACE * (hand === 'R' ? 5.5 : 4.3)}>
-              {hand === 'R' ? '𝄞' : '𝄢'}
+            <text className="music-glyph" aria-hidden="true" x={STAFF_LEFT + 4} y={top + STAFF_SPACE * (hand === 'R' ? 3 : 1)}>
+              {hand === 'R' ? '\uE050' : '\uE062'}
             </text>
             {Array.from({length: Math.abs(keyFifths ?? 0)}, (_,i) => {
               const sharp = (keyFifths ?? 0)>0
               const position = (sharp ? [0,1.5,-.5,1,2.5,.5,2] : [2,.5,2.5,1,3,1.5,3.5])[i]
-              return <text key={i} x={BAR_LEFT-24+i*10} y={top+(position+(hand==='L' ? 1 : 0))*STAFF_SPACE+5}
-                fontSize="19" textAnchor="middle">{sharp ? '♯' : '♭'}</text>
+              return <text key={i} className="music-glyph" x={BAR_LEFT-24+i*10} y={top+(position+(hand==='L' ? 1 : 0))*STAFF_SPACE}
+                textAnchor="middle">{sharp ? '\uE262' : '\uE260'}</text>
             })}
             {index === 0 && (
               <text className="sheet-meter" x={first.x - 15} textAnchor="middle" aria-label={`Nhịp ${signature[0]}/${signature[1]}`}>
@@ -254,9 +284,12 @@ const SheetSystem = memo(function SheetSystem({
                   point.x = event.clientX
                   point.y = event.clientY
                   const at = point.matrixTransform(matrix.inverse())
-                  const relative = (at.x - bar.x - NOTE_INSET) / (bar.width - 2 * NOTE_INSET)
+                  const relative = Math.min(1,Math.max(0,(at.x-bar.x-NOTE_INSET)/(bar.width-2*NOTE_INSET)))
+                  const i = Math.max(1,bar.columns.findIndex(c=>c.position >= relative))
+                  const a = bar.columns[i-1], b = bar.columns[i]
+                  const atBeat = a.beat + (relative-a.position)/(b.position-a.position)*(b.beat-a.beat)
                   const steps = Math.ceil((bar.end - bar.start) * 4) - 1
-                  const beat = Math.round(relative * (bar.end - bar.start) * 4)
+                  const beat = Math.round((atBeat-bar.start)*4)
                   const step = BOTTOM[hand] + Math.round((top + STAFF_HEIGHT - at.y) * 2 / STAFF_SPACE)
                   const midi = (Math.floor(step / 7) + 1) * 12 + NATURAL[((step % 7) + 7) % 7]
                   editor.place?.({ t: bar.start + Math.max(0, Math.min(steps, beat)) / 4, m: Math.max(MIN_MIDI, Math.min(MAX_MIDI, midi)), h: hand })
@@ -272,23 +305,25 @@ const SheetSystem = memo(function SheetSystem({
             {rests?.filter(r => r.h === hand && r.t >= first.start && r.t < last.end).map(r => {
               const bar = system.bars.find(b => r.t >= b.start && r.t < b.end)!
               const x = r.kind === 'measure' ? bar.x + bar.width/2 : noteX(bar,r.t)
-              return <g key={r.t} role="img" aria-label={r.kind === 'measure' ? 'Lặng cả ô nhịp' : 'Lặng đen'} fill="currentColor">
-                {r.kind === 'measure' ? <rect x={x-6} y={top+STAFF_SPACE} width={12} height={STAFF_SPACE/2}/> :
-                  <path transform={`translate(${x} ${top+5})`} d="M-2 0L5 7L0 15L4 23Q-1 19 -3 22Q-5 25 -1 30Q-9 24 -6 19Q-4 16 0 18L-4 14L1 7Z"/>}
-              </g>
+              const glyph = r.kind==='measure' ? 'restWhole' : r.kind==='quarter' ? 'restQuarter' : r.kind
+              return <text key={r.t} role="img" className="music-glyph" aria-label={r.kind==='measure' ? 'Lặng cả ô nhịp' : r.kind==='quarter' ? 'Lặng đen' : 'Dấu lặng'}
+                x={x} y={top+(glyph==='restWhole' ? 1 : 2)*STAFF_SPACE} textAnchor="middle">{String.fromCodePoint(shapes[glyph].code)}</text>
             })}
             {notes.map((p, i) => {
               const y = top + p.y
               const active = beat != null && beat >= p.note.t - 1e-9 && beat < p.note.t + p.note.d - 1e-9
               const label = labels === 'letters' ? noteName(p.note.m) : fullVietnameseName(p.note.m)
               const labelY = labelsTop + p.labelRow * LABEL_ROW
-              const dotted = DOTTED.get(p.note.d)
-              const duration = dotted ?? p.note.d
+              const written = p.note.writtenDuration ?? p.note.d
+              const dotted = DOTTED.get(written)
+              const duration = dotted ?? written
               const hollow = duration >= 2
               const stemX = p.x + (p.stemUp ? STEM_OFFSET : -STEM_OFFSET)
               const direction = p.stemUp ? -1 : 1
               const stemEnd = p.beamEnd == null ? y + direction * 32 : top + p.beamEnd
-              const flags = duration < 0.5 ? 2 : duration < 1 ? 1 : 0
+              const flags = flagCount(duration)
+              const curve = p.note.curve
+              const endNote = curve && notes.find(n => Math.abs(n.note.t-p.note.t-curve.beats)<.001 && n.note.m===p.note.m+curve.interval)
               const id = p.note.id
               const select = editor && id != null && !editor.place ? () => editor.select(id) : undefined
               const selected = editor != null && id === editor.selectedId
@@ -309,18 +344,42 @@ const SheetSystem = memo(function SheetSystem({
                       <line key={line} className="sheet-ledger" x1={p.x - 11} x2={p.x + 11} y1={top + line} y2={top + line} />
                     ))}
                     {p.accidental && (
-                      <text className="sheet-accidental" x={p.x - 12} y={y + 5} textAnchor="end">{p.accidental}</text>
+                      <text className={p.note.accidental ? "music-glyph" : "sheet-accidental"} x={p.x - 12} y={p.note.accidental ? y : y + 5} textAnchor="end">{p.accidental}</text>
                     )}
                     {duration < 4 && <line className="sheet-stem" x1={stemX} x2={stemX} y1={y} y2={stemEnd} />}
-                    {Array.from({ length: p.beamEnd == null ? flags : 0 }, (_, flag) => {
-                      const tip = stemEnd - direction * flag * 7
-                      return <path key={flag} className="sheet-flag" d={`M ${stemX} ${tip} q 1 ${-direction * 5} 7 ${-direction * 10} q 4 ${-direction * 5} 2 ${-direction * 9}`} />
+                    {flags > 0 && p.beamEnd == null && <text className="music-glyph" x={stemX} y={stemEnd}
+                      >{String.fromCodePoint(0xe240+(flags-1)*2+(p.stemUp ? 0 : 1))}</text>}
+                    {Array.from({length:p.beamEnd == null ? 0 : flags}, (_,level) => {
+                      const next = p.beamTo, prev = notes[i-1]
+                      const joinsNext = next && flagCount(next.note.writtenDuration ?? next.note.d)>level
+                      const joinsPrev = prev?.beamTo===p && flagCount(prev.note.writtenDuration ?? prev.note.d)>level
+                      if (!joinsNext && joinsPrev) return null
+                      const neighbor = joinsNext ? next : next ?? prev
+                      if (!neighbor || neighbor.beamEnd == null || p.beamEnd == null) return null
+                      const fraction = joinsNext ? 1 : Math.min(0.4,STAFF_SPACE/Math.abs(neighbor.x-p.x))
+                      const tip = stemEnd-direction*level*0.75*STAFF_SPACE
+                      return <line key={level} className="sheet-beam" x1={stemX} y1={tip}
+                        x2={stemX+(neighbor.x-p.x)*fraction} y2={tip+(neighbor.beamEnd-p.beamEnd)*fraction}/>
                     })}
-                    {p.beamTo?.beamEnd != null && <line className="sheet-beam" x1={stemX} y1={stemEnd}
-                      x2={p.beamTo.x+(p.stemUp ? STEM_OFFSET : -STEM_OFFSET)} y2={top+p.beamTo.beamEnd}/>}
                     {dotted && <circle className="sheet-dot" cx={p.x + 12} cy={y - (p.y % STAFF_SPACE === 0 ? 4 : 0)} r="1.8" />}
-                    <ellipse className={hollow ? 'sheet-head is-open' : 'sheet-head'}
-                      cx={p.x} cy={y} rx="6.2" ry="4.35" transform={`rotate(-20 ${p.x} ${y})`} />
+                    <text className="music-glyph sheet-head" x={p.x} y={y} textAnchor="middle"
+                      >{duration>=4 ? '\uE0A2' : hollow ? '\uE0A3' : '\uE0A4'}</text>
+                    {curve && endNote && <path className="sheet-curve" d={(() => {
+                      const dy=curve.above ? -7 : 7, x1=p.x+3, x2=endNote.x-3
+                      if (curve.kind==='crescendo' || curve.kind==='diminuendo') {
+                        const mid=curve.above ? top-14 : top+STAFF_HEIGHT+14
+                        const tip=curve.kind==='crescendo' ? x1 : x2, open=tip===x1 ? x2 : x1
+                        return `M ${open} ${mid-4} L ${tip} ${mid} L ${open} ${mid+4}`
+                      }
+                      const y1=y+dy, y2=top+endNote.y+dy
+                      return `M ${x1} ${y1} Q ${(x1+x2)/2} ${(y1+y2)/2+dy*2.2} ${x2} ${y2}`
+                    })()} fill="none" stroke="currentColor" strokeWidth={1.4}/>}
+                    {p.note.tupletCount && <text className="sheet-tuplet" textAnchor="middle"
+                      x={(p.x+(notes[i+p.note.tupletCount-1]?.x ?? p.x))/2}
+                      y={p.stemUp ? Math.min(stemEnd,y)-7 : Math.max(stemEnd,y)+14}>{p.note.tupletCount}</text>}
+                    {p.note.marks?.map(({glyph,above},j) => shapes[glyph] && <text key={j} className="music-glyph"
+                      x={p.x} textAnchor="middle" y={above ? Math.min(y,stemEnd)-STAFF_SPACE*(1+j*2) : Math.max(y,stemEnd)+STAFF_SPACE*(2+j*2)}
+                      >{String.fromCodePoint(shapes[glyph].code)}</text>)}
                     {showFingers && p.note.circled && <g className="sheet-circle-digit" transform={`translate(${p.x},${hand === 'R' ? Math.min(y,stemEnd)-14 : Math.max(y,stemEnd)+14})`}>
                       <circle r="9" fill="#fffef8" stroke="currentColor"/><text textAnchor="middle" y="4" fontSize="12">{p.note.circled}</text>
                     </g>}
@@ -352,7 +411,7 @@ interface SheetProps {
 }
 
 export function Sheet({ player, labels, showFingers, posBeat }: SheetProps) {
-  return <ScoreSheet timeline={player.timeline} notes={player.notes} signature={player.song?.timeSignature}
+  return <ScoreSheet timeline={player.timeline} notes={player.song?.notes ?? []} signature={player.song?.timeSignature}
     keyFifths={player.song?.keyFifths} rests={player.song?.rests} labels={labels} showFingers={showFingers} posBeat={posBeat} />
 }
 
@@ -396,7 +455,7 @@ function ScoreSheet({ timeline, notes, signature, labels, showFingers, posBeat, 
     return () => query.removeEventListener('change',update)
   }, [Boolean(editor)])
   const [width, setWidth] = useState(DEFAULT_WIDTH)
-  const layoutWidth = systemStarts?.length ? Math.max(920,width) : width
+  const layoutWidth = systemStarts?.length ? Math.max(1010,width) : width
   const layout = useMemo(() => buildLayout(timeline, notes, layoutWidth, keyFifths ?? 0, systemStarts), [timeline,notes,layoutWidth,keyFifths,systemStarts])
   const currentIndex = posBeat == null ? -1 : layout.findIndex((system) => posBeat < system.bars[system.bars.length - 1].end - 1e-9)
   const currentSystem = currentIndex < 0 ? layout.length - 1 : currentIndex

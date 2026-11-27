@@ -1,3 +1,4 @@
+import { ALTERATIONS, isRest, shapes } from './notationSymbols'
 /**
  * Nhan ban nhac nguoi dung dua vao (tep, link, hoac chu dan thang) -> tra ve Song.
  *
@@ -74,6 +75,13 @@ export function validateSong(raw: unknown): Song {
     if (typeof n.t !== 'number' || typeof n.d !== 'number' || typeof n.m !== 'number') {
       throw new Error('Co not sai dinh dang: can co t (phach), d (truong do), m (cao do MIDI).')
     }
+    if (n.marks !== undefined) n.marks = Array.isArray(n.marks)
+      ? n.marks.filter(mark=>mark && Object.hasOwn(shapes,mark.glyph) && typeof mark.above==='boolean') : undefined
+    if (n.accidental && !Object.hasOwn(ALTERATIONS,n.accidental)) delete n.accidental
+    if (!Number.isInteger(n.writtenPitch)) delete n.writtenPitch
+    if (n.writtenDuration !== undefined && !(Number.isFinite(n.writtenDuration) && n.writtenDuration>0)) delete n.writtenDuration
+    if (n.curve && (!['tie','slur','crescendo','diminuendo'].includes(n.curve.kind) ||
+      !(Number.isFinite(n.curve.beats) && n.curve.beats>0) || !Number.isFinite(n.curve.interval))) delete n.curve
     if (n.h !== 'L' && n.h !== 'R') n.h = n.m >= 60 ? 'R' : 'L'
   }
   const title = typeof s.title === 'string' && s.title ? s.title : 'Bai khong ten'
@@ -87,7 +95,7 @@ export function validateSong(raw: unknown): Song {
     tempos: s.tempos,
     measures: s.measures,
     keyFifths: Number.isInteger(s.keyFifths) && Math.abs(s.keyFifths!) <= 7 ? s.keyFifths : undefined,
-    rests: s.rests?.filter(r => r && Number.isFinite(r.t) && r.t >= 0 && r.d > 0 && (r.h === 'L' || r.h === 'R') && (r.kind === 'measure' || r.kind === 'quarter')),
+    rests: s.rests?.filter(r => r && Number.isFinite(r.t) && r.t >= 0 && r.d > 0 && (r.h === 'L' || r.h === 'R') && (r.kind === 'measure' || r.kind === 'quarter' || isRest(r.kind))),
     notes: s.notes,
     level: s.level,
     tags: s.tags,

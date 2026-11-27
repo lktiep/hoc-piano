@@ -1,9 +1,11 @@
+import { ALTERATIONS, REST_BEATS, isAccidental, isRest, countPrintedFlags, readCurves, readPrintedSymbols, shapes } from './notationSymbols'
 import { circledNumber, readFingerDigits } from './photoFingering'
 import type { Hand, SongNote, ScoreRest } from '../types'
 
 export type PhotoLayout = 'treble' | 'bass' | 'grand' | 'auto'
 export interface PhotoScoreOptions {
   layout: PhotoLayout
+  autoMeter?: boolean
   beatsPerMeasure: number
   keyFifths: number | null
   fingerMask?: Uint8Array
@@ -11,7 +13,7 @@ export interface PhotoScoreOptions {
 
 type Raster = { width: number; height: number; ink: Uint8Array; gray: Uint8Array; angle?: number }
 type Staff = { top: number; space: number; left: number; right: number }
-type Head = { x: number; m: number; d: number; y?: number; f?: number; circled?: number; stem?: Stem; up?: boolean; beam?: boolean }
+type Head = Pick<SongNote, 'tupletCount' | 'writtenDuration' | 'curve' | 'marks' | 'accidental' | 'writtenPitch'> & { x: number; m: number; d: number; y?: number; f?: number; circled?: number; stem?: Stem; up?: boolean; beam?: boolean }
 type Stem = { x: number; a: number; b: number }
 type BlobBounds = { x0: number; x1: number; a: number; b: number; count: number }
 
@@ -193,7 +195,8 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
   const y0 = Math.max(0, above, Math.floor(top - 5 * space))
   const y1 = Math.min(height, below, Math.ceil(top + 9 * space))
   const clean = removeLines(image, staff, y0, y1)
-  const shapes = clean.slice()
+  const symbols = readPrintedSymbols(clean,width,space,y0,top).filter(s=>s.x>left+space*2.5)
+  const headMask = clean.slice()
   const stems: Stem[] = []
   const bars: number[] = []
   const at = (x: number, y: number) => x >= 0 && x < width && y >= y0 && y < y1 && clean[(y - y0) * width + x]
@@ -213,7 +216,7 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
         (Math.abs(a - top) < space * 0.2 || Math.abs(b - bottom) < space * 0.2)
       if (bar && (!bars.length || x - bars[bars.length - 1] > space * 0.42)) bars.push(x)
       stems.push({ x, a, b })
-      for (let row = a; row <= b; row++) shapes[(row - y0) * width + x] = 0
+      for (let row = a; row <= b; row++) headMask[(row - y0) * width + x] = 0
     }
   }
 
@@ -221,9 +224,9 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
   const cut = Math.round(space * 0.5)
   const queue: number[] = []
   // Flood each remaining blob, then check its size, density, staff position and stem.
-  for (let i = 0; i < shapes.length; i++) {
-    if (!shapes[i]) continue
-    shapes[i] = 0
+  for (let i = 0; i < headMask.length; i++) {
+    if (!headMask[i]) continue
+    headMask[i] = 0
     queue.length = 0
     queue.push(i)
     let x0 = width
@@ -241,8 +244,8 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           const k = n + dx + dy * width
-          if (x + dx >= 0 && x + dx < width && shapes[k]) {
-            shapes[k] = 0
+          if (x + dx >= 0 && x + dx < width && headMask[k]) {
+            headMask[k] = 0
             queue.push(k)
           }
         }
@@ -264,16 +267,24 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
     blobs.push({ x0, x1, a: upper, b: lower, count: counts.reduce((sum, count) => sum + count, 0) })
   }
 
-  const flagsAt = (stem: Stem, upward: boolean) => {
+  const flagAreas: {x:number;y1:number;y2:number;headY:number}[]=[]
+  const flagsAt = (stem: Stem, upward: boolean, headY:number) => {
     const tip = upward ? stem.a : stem.b
+    const printed = countPrintedFlags(clean,width,y0,space,stem.x,tip,upward)
+    if (printed) {
+      const length=(3.4+Math.max(0,printed-2)*.75)*space
+      flagAreas.push({x:stem.x,y1:upward?tip-space*.5:tip-length,y2:upward?tip+length:tip+space*.5,headY})
+      return printed
+    }
     const inward = upward ? 1 : -1
-    const depth = Math.round(space * 1.25)
+    const depth = Math.max(space*1.25,stem.b-stem.a-space*1.4)
     let flags = 0
     for (const side of [-1, 1]) {
       let bands = 0
       let bandLength = 0
       const minThickness = Math.max(2, Math.round(space * 0.15))
       for (let d = -Math.round(space * 0.34); d <= depth; d++) {
+        if (d>space*1.25 && bands<2) break
         const y = tip + d * inward
         let ink = 0
         for (const offset of [0.40, 0.56, 0.74]) {
@@ -286,7 +297,7 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
       }
       flags = Math.max(flags, bands)
     }
-    return Math.min(flags, 2)
+    return Math.min(flags, 8)
   }
 
   const heads: Head[] = []
@@ -342,7 +353,7 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
     const m = pitchAt(hand, step, fifths)
     if (m < 21 || m > 108) continue
     const half = hollow && density < 0.84
-    const d = !stem ? 4 : half ? 2 : 1 / (2 ** flagsAt(stem, Math.abs(stem.x - x1) < Math.abs(stem.x - x0)))
+    const d = !stem ? 4 : half ? 2 : 1 / (2 ** flagsAt(stem, Math.abs(stem.x - x1) < Math.abs(stem.x - x0), y))
     heads.push({ x, m, d, y, stem, up: stem && Math.abs(stem.x - x1) < Math.abs(stem.x - x0) })
   }
 
@@ -398,13 +409,28 @@ function readStaff(image: Raster, staff: Staff, hand: Hand, fifths: number, abov
     for (const step of best.steps) {
       const m = pitchAt(hand, step, fifths)
       if (m >= 21 && m <= 108 && !heads.some((head) => head.m === m && Math.abs(head.x - best.x) < space * 0.8)) {
-        heads.push({ m, x: best.x, d: 2 })
+        heads.push({ m, x: best.x, y:bottom-step*space/2, d: 2 })
       }
     }
   }
 
+  const curveMask = image.ink.slice(y0*width,y1*width)
+  for(let row=y0;row<y1;row++) {
+    const line=(row-top)/space
+    if(line>=-.16 && line<=4.16 && Math.abs(line-Math.round(line))<.16) {
+      const offset=(row-y0)*width
+      curveMask.set(clean.subarray(offset,offset+width),offset)
+    }
+  }
+  const curves=readCurves(curveMask,width,space,y0)
   return {
-    heads: heads.sort((a, b) => a.x - b.x),
+    symbols:symbols.filter(s=>!curves.some(c=>c.wedge && s.x>=c.x1 && s.x<=c.x2 && Math.abs(s.y-c.y1)<space)),
+    curves,
+    heads: heads.filter(n => !flagAreas.some(f=>n.y!=null && n.x>f.x-space*.15 && n.x<f.x+space*1.6 &&
+      n.y>=f.y1 && n.y<=f.y2 && Math.abs(n.y-f.headY)>space*.6)).filter(n => !symbols.some(s => n.y!=null &&
+      Math.abs(n.x-s.x)<shapes[s.name].width*space*.53 &&
+      Math.abs(n.y-s.y)<shapes[s.name].height*space*.55 &&
+      (!n.stem || isRest(s.name) || isAccidental(s.name)))).sort((a,b)=>a.x-b.x),
     bars: bars.filter((bar) => !heads.some((head) => Math.abs(head.x - bar) <= space * 1.05)),
   }
 }
@@ -448,12 +474,73 @@ function countLeadingSharps(image: Raster, staff: Staff, hand: Hand) {
   return count
 }
 
+function readMeter(image:Raster,staff:Staff):[number,number]|undefined {
+  const digits=[2,3,4,6,8,9] as const
+  const match = (glyph:keyof typeof shapes,cx:number,cy:number,scale:number) => {
+    const shape=shapes[glyph], w=shape.width*scale, h=shape.height*scale
+    let hit=0,ink=0,target=0
+    for(let row=0;row<16;row++) {
+      const y=cy+((row+.5)/16-.5)*h, line=(y-staff.top)/staff.space
+      if(Math.abs(line-Math.round(line))<.09) continue
+      for(let col=0;col<16;col++) {
+        const x=cx+((col+.5)/16-.5)*w
+        const dark=image.gray[Math.round(y)*image.width+Math.round(x)]<150
+        const want=(shape.rows[row]&(1<<col))!==0
+        hit+=Number(dark&&want);ink+=Number(dark);target+=Number(want)
+      }
+    }
+    return 2*hit/(ink+target || 1)
+  }
+  let best=.80, result:[number,number]|undefined
+  for(let x=Math.ceil(staff.left+3*staff.space); x<Math.min(staff.right,staff.left+16*staff.space);x++) {
+    for(const factor of [.90,1,1.10]) {
+      const scale=staff.space*factor
+      for(const [glyph,signature] of [['timeSigCommon',[4,4]],['timeSigCutCommon',[2,2]]] as const) {
+        const score=match(glyph,x,staff.top+2*staff.space,scale)
+        if(score>Math.max(.87,best)){best=score;result=[...signature]}
+      }
+      const top=digits.map(d=>match(`timeSig${d}`,x,staff.top+staff.space,scale))
+      const upper=Math.max(...top)
+      if(upper<.77) continue
+      const denominators=[2,4,8] as const
+      const bottom=denominators.map(d=>match(`timeSig${d}`,x,staff.top+3*staff.space,scale))
+      const lower=Math.max(...bottom),score=(upper+lower)/2
+      if(lower>.77 && score>best) {
+        best=score;result=[digits[top.indexOf(upper)],denominators[bottom.indexOf(lower)]]
+      }
+    }
+  }
+  return result
+}
+
+function readKeySignature(image:Raster,staff:Staff,hand:Hand) {
+  const sharps=countLeadingSharps(image,staff,hand)
+  if (sharps) return sharps
+  const y0=Math.max(0,Math.floor(staff.top-3*staff.space))
+  const y1=Math.min(image.height,Math.ceil(staff.top+8*staff.space))
+  const left=staff.left, width=Math.min(staff.right-left+1,Math.ceil(staff.space*16))
+  const band=removeLines(image,{...staff,right:left+width-1},y0,y1)
+  const header=new Uint8Array(width*(y1-y0))
+  for(let row=0;row<y1-y0;row++) header.set(band.subarray(row*image.width+left,row*image.width+left+width),row*width)
+  const flats=readPrintedSymbols(header,width,staff.space,y0,staff.top).filter(s=>s.name==='accidentalFlat').sort((a,b)=>a.x-b.x)
+  const positions=hand==='R' ? [2,.5,2.5,1,3,1.5,3.5] : [3,1.5,3.5,2,4,2.5,4.5]
+  let previous=0, count=0
+  for(const s of flats) {
+    const pitchLine=(s.y-staff.top)/staff.space-shapes.accidentalFlat.centerY
+    if (s.x<(count ? previous+.55*staff.space : 2.5*staff.space)) continue
+    if (s.x>(count ? previous+2.1*staff.space : 6.5*staff.space) || Math.abs(pitchLine-positions[count])>.42) break
+    previous=s.x; count++
+    if(count===7) break
+  }
+  return -count
+}
+
 // Glyphs sampled on a seven-pixel staff space, including the quiet margins.
 const REST_PATTERNS = {
   measure: {offset: 4, rows: ["0000000000000000", "0000000000000000", "0000000000000000", "0001111111111100", "0001111111111000", "0001111111111000", "0001111111111000", "0000000000000000", "0000000000000000", "0000000000000000"]},
   quarter: {offset: 2, rows: ["0000000000000000", "0000000000000000", "0000000100000000", "0000000010000000", "0000000010000000", "0000000011100000", "0000000011100000", "0000000111100000", "0000000111100000", "0000011111000000", "0000011110000000", "0000011110000000", "0000001110000000", "0000000110000000", "0000000010000000", "0000011111000000", "0000111111100000", "0000011000100000", "0000011000000000", "0000011000000000", "0000001000000000", "0000000000000000", "0000000000000000"]},
 }
-function findRest(image: Raster, staff: Staff, left: number, right: number, kind: ScoreRest['kind']) {
+function findRest(image: Raster, staff: Staff, left: number, right: number, kind: 'measure' | 'quarter') {
   const {rows, offset} = REST_PATTERNS[kind]
   const scale = staff.space/7
   let best = 0.77, found: number | undefined
@@ -492,9 +579,11 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
     throw new Error('Không tìm đủ khuông nhạc. Hãy chụp thẳng, cắt bớt lề và kiểm tra loại khuông đã chọn.')
   }
 
+  const detectedMeter = options.autoMeter ? readMeter(image,staves[0]) : undefined
+  const beatsPerMeasure = detectedMeter ? detectedMeter[0]*4/detectedMeter[1] : options.beatsPerMeasure
   let keyFifths = options.keyFifths
   if (keyFifths == null) {
-    const counts = staves.map((staff,i) => countLeadingSharps(image,staff,options.layout === 'bass' || (grand && i%2 === 1) ? 'L' : 'R'))
+    const counts = staves.map((staff,i) => readKeySignature(image,staff,options.layout === 'bass' || (grand && i%2 === 1) ? 'L' : 'R'))
     const common = [...counts].sort((a,b) => counts.filter(v=>v===b).length - counts.filter(v=>v===a).length)[0]
     keyFifths = counts.filter(n=>n===common).length >= Math.ceil(counts.length*.6) ? common : 0
   }
@@ -508,7 +597,7 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
   const systemStarts: number[] = []
   let systemBeat = 0
   for (let i = 0; i < staves.length; i += grand ? 2 : 1) {
-    systemStarts.push(1+Math.round(systemBeat/options.beatsPerMeasure))
+    systemStarts.push(1+Math.round(systemBeat/beatsPerMeasure))
     const staffs = staves.slice(i, i + (grand ? 2 : 1)).map((staff, offset) => {
       const j = i + offset
       const hand: Hand = offset > 0 || options.layout === 'bass' ? 'L' : 'R'
@@ -516,7 +605,7 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
       const next = staves[j + 1]
       const above = previous ? Math.round((staff.top + previous.top + 4 * previous.space) / 2) : 0
       const below = next ? Math.round((staff.top + 4 * staff.space + next.top) / 2) : image.height
-      const { heads, bars } = readStaff(image, staff, hand, keyFifths!, above, below)
+      const { heads, bars, symbols, curves } = readStaff(image, staff, hand, keyFifths!, above, below)
       for (const digit of digits) {
         if (digit.y < above || digit.y >= below || digit.size > 2.1*staff.space || digit.size < 0.55*staff.space) continue
         const nearby = heads.filter(n => Math.abs(n.x-digit.x) < staff.space && n.y != null &&
@@ -526,7 +615,7 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
       }
       for (const n of heads) if (n.y != null)
         n.circled = circledNumber(image.gray,width,staff.space,n.x,n.y,hand,above,below)
-      return { hand, staff, heads, bars: bars.filter((x) => x > staff.left + staff.space * 2 && x < staff.right - staff.space * 0.75) }
+      return { hand, staff, heads, symbols, curves, bars: bars.filter((x) => x > staff.left + staff.space * 2 && x < staff.right - staff.space * 0.75) }
     })
     const [upper, lower] = staffs
     // A piano bar line is shared by both staves. Isolated stems and clef marks are not bar lines.
@@ -540,8 +629,46 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
     const systemBars = [-Infinity, ...barLines, Infinity]
     let end = systemBeat
     for (let bar = 0; bar < systemBars.length - 1; bar++) {
-      const start = systemBeat + bar * options.beatsPerMeasure
-      const events = staffs.map(({ staff, heads, hand }) => {
+      const start = systemBeat + bar * beatsPerMeasure
+      const events = staffs.map(({ staff, heads, hand, symbols, curves }) => {
+        const visible = heads.filter(n => n.x>systemBars[bar] && n.x<=systemBars[bar+1])
+        const local = symbols.filter(s => s.x>systemBars[bar] && s.x<=systemBars[bar+1])
+        const accidentals = new Map<number,number>()
+        for (const head of visible) {
+          if (head.y == null) continue
+          const step = Math.round((staff.top+4*staff.space-head.y)*2/staff.space)
+          const natural = pitchAt(hand,step,0)
+          const sign = local.find(s => isAccidental(s.name) && head.x-s.x>staff.space*.6 &&
+            head.x-s.x<staff.space*2.4 && Math.abs(s.y-shapes[s.name].centerY*staff.space-head.y!)<staff.space*.38)
+          if (sign && isAccidental(sign.name)) {
+            head.accidental=sign.name
+            accidentals.set(natural,ALTERATIONS[sign.name])
+          }
+          if (accidentals.has(natural)) {
+            head.writtenPitch=natural
+            head.m=natural+accidentals.get(natural)!
+          }
+        }
+        for (const symbol of local) {
+          if (isRest(symbol.name) || isAccidental(symbol.name) || symbol.name.startsWith('tuplet')) continue
+          if (symbol.name==='articTenutoAbove' && visible.some(n=>n.y!=null &&
+            Math.abs(n.x-symbol.x)<staff.space*1.2 && Math.abs(n.y!-symbol.y)<staff.space*1.15)) continue
+          const dot = symbol.name==='augmentationDot' || symbol.name==='articStaccatoAbove'
+          const dotted = dot && visible.find(n=>n.y!=null && symbol.x-n.x>staff.space*.75 &&
+            symbol.x-n.x<staff.space*1.8 && Math.abs(n.y-symbol.y)<staff.space*.62)
+          if (dotted) { dotted.d *= 1.5; continue }
+          const target = visible.filter(n => n.y!=null && Math.abs(n.x-symbol.x)<staff.space*1.1 &&
+            Math.abs(n.y-symbol.y)>staff.space*.7 && Math.abs(n.y-symbol.y)<staff.space*7)
+            .sort((a,b)=>Math.abs(a.x-symbol.x)-Math.abs(b.x-symbol.x))[0]
+          if (!target || (dot && Math.abs(target.y!-symbol.y)>staff.space*2.2)) continue
+          const glyph=dot ? 'articStaccatoAbove' : symbol.name
+          target.marks ??= []
+          if (!target.marks.some(m=>m.glyph===glyph)) target.marks.push({glyph,above:symbol.y<target.y!})
+        }
+        const printedRests = local.filter(s=>isRest(s.name) && s.name!=='restWhole' &&
+          !visible.some(n=>Math.abs(n.x-s.x)<staff.space*.75 && (n.y==null || Math.abs(n.y-s.y)<staff.space)))
+          .sort((a,b)=>a.x-b.x)
+        const barRests:ScoreRest[] = []
         const groups: { x: number; heads: Head[]; duration: number; beat: number }[] = []
         let beat = 0
         for (const head of heads) {
@@ -556,10 +683,22 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
             beat += head.d
           }
         }
+        let restOffset = 0
+        for (const symbol of printedRests) {
+          if (!isRest(symbol.name)) continue
+          const duration = REST_BEATS[symbol.name]
+          if (beat+restOffset+duration > beatsPerMeasure+0.001) continue
+          const following = groups.find(g=>g.x>symbol.x)
+          const onset = following ? following.beat : beat+restOffset
+          barRests.push({t:start+onset,d:duration,h:hand,kind:symbol.name==='restQuarter'?'quarter':symbol.name})
+          for (const group of groups) if(group.x>symbol.x) group.beat+=duration
+          restOffset+=duration
+        }
+        beat+=restOffset
         // A thin beam can disappear at one stem. Confirm the subdivision from
         // the other attacks, their horizontal spacing and the meter.
-        const subdivision = options.beatsPerMeasure / groups.length
-        if ((subdivision === 0.5 || subdivision === 0.25) && groups.length >= 6 &&
+        const subdivision = beatsPerMeasure / groups.length
+        if (!barRests.length && (subdivision === 0.5 || subdivision === 0.25) && groups.length >= 6 &&
             groups.filter(group => group.duration === subdivision).length === groups.length - 1) {
           const gaps = groups.slice(1).map((group, j) => group.x - groups[j].x)
           const average = (groups[groups.length - 1].x - groups[0].x) / gaps.length
@@ -570,7 +709,7 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
               group.duration = subdivision
               group.heads[0].d = subdivision
             })
-            beat = options.beatsPerMeasure
+            beat = beatsPerMeasure
           }
         }
         // Test ink between adjacent stem tips before joining the two notes.
@@ -590,10 +729,34 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
           }
           if (hits >= 8) a.beam = true
         }
-        return { hand, staff, groups, beat, tolerance: staff.space * 0.7 }
+        for (const symbol of local.filter(s=>s.name.startsWith('tuplet'))) {
+          const count=Number(symbol.name.slice(6))
+          for(let j=0;j+count<=groups.length;j++) {
+            const run=groups.slice(j,j+count),first=run[0],last=run[count-1]
+            if (Math.abs(symbol.x-(first.x+last.x)/2)>staff.space ||
+                run.some(g=>g.duration!==first.duration || g.heads.some(n=>n.writtenDuration)) ||
+                !run.slice(0,-1).every(g=>g.heads.some(n=>n.beam))) continue
+            const ratio=(count===3 ? 2 : count===9 ? 8 : 4)/count
+            const oldEnd=last.beat+last.duration
+            first.heads[0].tupletCount=count
+            let t=first.beat
+            for(const g of run) {
+              g.beat=t
+              g.duration*=ratio
+              t+=g.duration
+              for (const n of g.heads) {n.writtenDuration=n.d; n.d*=ratio}
+            }
+            const shift=t-oldEnd
+            for(const g of groups.slice(j+count)) g.beat+=shift
+            for(const r of barRests) if(r.t>=start+oldEnd) r.t+=shift
+            beat+=shift
+            break
+          }
+        }
+        return { hand, staff, groups, beat, barRests, curves, tolerance: staff.space * 0.7 }
       })
       const [reference, partner] = [...events].sort((a, b) => {
-        const error = Math.abs(a.beat - options.beatsPerMeasure) - Math.abs(b.beat - options.beatsPerMeasure)
+        const error = Math.abs(a.beat - beatsPerMeasure) - Math.abs(b.beat - beatsPerMeasure)
         return error || b.groups.length - a.groups.length
       })
       if (partner) {
@@ -604,12 +767,13 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
           group.beat += offset
         }
       }
-      for (const { hand, staff, groups, beat } of events) {
+      for (const { hand, staff, groups, beat, barRests, curves } of events) {
         const left = Math.max(systemBars[bar]+staff.space, staff.left+staff.space*3)
         const right = Math.min(systemBars[bar+1]-staff.space, staff.right)
         if (!groups.length && findRest(image, staff, left, right, 'measure')) {
-          rests.push({h:hand,t:start,d:options.beatsPerMeasure,kind:'measure'})
-        } else if (beat + 1 <= options.beatsPerMeasure && groups.length) {
+          rests.push({h:hand,t:start,d:beatsPerMeasure,kind:'measure'})
+        } else if (barRests.length) rests.push(...barRests)
+        else if (beat + 1 <= beatsPerMeasure && groups.length) {
           const x = findRest(image, staff, left, right, 'quarter')
           if (x !== undefined) {
             const after = groups.findIndex(group => group.x > x)
@@ -622,18 +786,27 @@ export function readPhotoNotation(gray: Uint8Array, width: number, height: numbe
             }
           }
         }
+        for (const curve of curves) {
+          const closest = (x:number,y:number) => groups.flatMap(group=>group.heads.map(head=>({group,head})))
+            .filter(({head})=>head.y!=null && Math.abs(head.x-x)<1.25*staff.space && Math.abs(head.y-y)<(curve.wedge ? 9 : 4.5)*staff.space)
+            .sort((a,b)=>Math.abs(a.head.x-x)+.25*Math.abs(a.head.y!-y)-Math.abs(b.head.x-x)-.25*Math.abs(b.head.y!-y))[0]
+          const a=closest(curve.x1,curve.y1), b=closest(curve.x2,curve.y2)
+          if (!a || !b || b.group.beat <= a.group.beat) continue
+          const beats=b.group.beat-a.group.beat, interval=b.head.m-a.head.m
+          a.head.curve={kind:curve.wedge ?? (interval===0 && Math.abs(beats-a.head.d)<.001 ? 'tie':'slur'),beats,interval,above:curve.wedge ? curve.y1<a.head.y! : curve.above}
+        }
         for (const group of groups) {
           const t = start + Math.max(0, group.beat)
-          for (const head of group.heads) notes.push({ t, d: head.d, m: head.m, h: hand, ...(head.circled && {circled:head.circled}), ...(head.f && { f:head.f }), ...(head.beam && { beam:true }), ...(head.up !== undefined && { stemUp:head.up }) })
+          for (const head of group.heads) notes.push({ t, d: head.d, m: head.m, h: hand, ...(head.writtenDuration && {writtenDuration:head.writtenDuration}), ...(head.tupletCount && {tupletCount:head.tupletCount}), ...(head.curve && {curve:head.curve}), ...(head.writtenPitch != null && {writtenPitch:head.writtenPitch}), ...(head.accidental && {accidental:head.accidental}), ...(head.marks?.length && {marks:head.marks}), ...(head.circled && {circled:head.circled}), ...(head.f && { f:head.f }), ...(head.beam && { beam:true }), ...(head.up !== undefined && { stemUp:head.up }) })
           end = Math.max(end, t + group.duration)
         }
       }
     }
-    systemBeat = Math.max(end, systemBeat + (systemBars.length - 1) * options.beatsPerMeasure)
+    systemBeat = Math.max(end, systemBeat + (systemBars.length - 1) * beatsPerMeasure)
   }
 
   if (!notes.length) throw new Error('Đã thấy khuông nhạc nhưng chưa đọc được đầu nốt. Hãy thử ảnh rõ hơn, đủ sáng và ít bóng đổ.')
-  return {keyFifths,systemStarts,notes: notes.sort((a, b) => a.t - b.t || a.m - b.m), rests}
+  return {keyFifths,detectedMeter,systemStarts,measureCount: Math.ceil(systemBeat / beatsPerMeasure),notes: notes.sort((a, b) => a.t - b.t || a.m - b.m), rests}
 }
 
 export function recognizePhotoScore(gray: Uint8Array, width: number, height: number, options: PhotoScoreOptions) {

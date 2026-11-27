@@ -509,16 +509,20 @@
 .sheet-current-bar { fill: #e9f3e9; }
 .sheet-measure { fill: #304b3e; font-size: 12px; font-weight: 700; }
 .sheet-staff-lines { stroke: var(--sheet-staff); stroke-width: 1; }
-.sheet-clef { fill: var(--sheet-ink); font-family: 'Bravura', 'Noto Music', 'Apple Symbols', serif; }
 .sheet-meter { fill: var(--sheet-ink); font-size: 19px; font-weight: 800; }
 .sheet-cursor { stroke: #137454; stroke-width: 2; opacity: 0.7; }
 .sheet-right-hand { --note-ink: #143d2f; --label-tint: #edf6ee; --label-active: #c0e6ce; }
 .sheet-left-hand { --note-ink: #49301e; --label-tint: #faf0e2; --label-active: #f1d8b6; }
 .sheet-note { color: var(--note-ink); }
 .sheet-ledger { stroke: var(--sheet-staff); }
-.sheet-stem { stroke: currentColor; stroke-width: 1.8; }
-.sheet-head { stroke: currentColor; stroke-width: 1.2; fill: currentColor; }
-.sheet-head.is-open { stroke-width: 2; fill: #fffef8; }
+.sheet-stem { stroke: currentColor; stroke-width: 1.14; }
+@font-face {
+  font-family: 'Bravura';
+  src: url('./fonts/Bravura.woff2') format('woff2');
+  font-display: block;
+}
+.music-glyph { font: 38px 'Bravura'; fill: currentColor; stroke: none; }
+
 .sheet-accidental { fill: currentColor; font-size: 18px; }
 .sheet-finger { fill: currentColor; font-size: 11px; font-weight: 600; }
 .sheet-note-label rect { fill: var(--label-tint); }
@@ -988,7 +992,7 @@
   .stage.is-keys-only { height: clamp(135px, 23dvh, 275px); }
 }
 
-.sheet-beam { stroke: currentColor; stroke-width: 4; stroke-linecap: butt; }
+.sheet-beam { stroke: currentColor; stroke-width: 4.75; stroke-linecap: butt; }
 @media (max-width: 720px) { .practice-strip .practice-loop { display: none; } }
 
 .sheet-editor .sheet-finger { fill: #214ca1; }

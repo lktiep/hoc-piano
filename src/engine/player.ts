@@ -96,9 +96,19 @@ export class Player {
       return
     }
     this.timeline = new Timeline(song)
-    this.notes = song.notes
-      .slice()
-      .sort((a, b) => a.t - b.t || a.m - b.m)
+    const sorted = song.notes.slice().sort((a,b) => a.t-b.t || a.m-b.m)
+    const sustaining = new Map<string,SongNote>()
+    const attacks: SongNote[] = []
+    for (const n of sorted) {
+      const key = n.h+':'+n.m
+      const previous = sustaining.get(key)
+      const attack = previous && Math.abs(previous.t+previous.d-n.t)<.001 ? previous : {...n}
+      if (attack===previous) attack.d=n.t+n.d-attack.t
+      else attacks.push(attack)
+      if (n.curve?.kind==='tie' && Math.abs(n.curve.beats-n.d)<.001) sustaining.set(key,attack)
+      else sustaining.delete(key)
+    }
+    this.notes = attacks
       .map((n, idx) => ({ ...n, idx, required: false, gate: -1 }))
     this.rebuildGates()
     this.reset()
