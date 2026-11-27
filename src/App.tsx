@@ -106,29 +106,33 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false)
   const [wideKeyboard, setWideKeyboard] = useState(false)
 
+  const selectionVersion = useRef(0)
   const midiRef = useRef<MidiInput | null>(null)
 
   // ------------------------------------------------------------- nap thu vien
   useEffect(() => {
     let alive = true
+    const version = selectionVersion.current
+    const canRestore = () => alive && selectionVersion.current === version
     ;(async () => {
       try {
+        const wanted = localStorage.getItem(LAST_SONG_KEY)
+        const localHit = loadLocalSongs().find((s) => s.id === wanted)
+        if (localHit && canRestore()) setSong(localHit)
         const list = await loadSongIndex()
         if (!alive) return
         setIndex(list)
-        const wanted = localStorage.getItem(LAST_SONG_KEY)
-        const local = loadLocalSongs()
-        const localHit = wanted ? local.find((s) => s.id === wanted) : undefined
-        if (localHit) {
-          setSong(localHit)
-        } else {
+        if (!localHit && canRestore()) {
           const entry = (wanted && list.find((e) => e.id === wanted)) || list[0]
-          if (entry) setSong(await loadSongFile(entry.file))
+          if (entry) {
+            const restored = await loadSongFile(entry.file)
+            if (canRestore()) setSong(restored)
+          }
         }
       } catch (e) {
-        if (alive) setLoadError((e as Error).message)
+        if (canRestore()) setLoadError((e as Error).message)
       } finally {
-        if (alive) setBusy(false)
+        if (canRestore()) setBusy(false)
       }
     })()
     return () => {
@@ -288,25 +292,31 @@ export default function App() {
   const onUiTick = useCallback(() => forceTick((v) => v + 1), [])
 
   const pickSong = useCallback(async (entry: SongIndexEntry | Song) => {
+    const version = ++selectionVersion.current
     setShowPicker(false)
     setLoadError(null)
     try {
       if ('file' in entry) {
         setBusy(true)
-        setSong(await loadSongFile(entry.file))
+        const picked = await loadSongFile(entry.file)
+        if (selectionVersion.current !== version) return
+        setSong(picked)
       } else {
         setSong(entry)
       }
       setSettings((s) => ({ ...s, loop: null, transpose: 0 }))
     } catch (e) {
-      setLoadError((e as Error).message)
+      if (selectionVersion.current === version) setLoadError((e as Error).message)
     } finally {
-      setBusy(false)
+      if (selectionVersion.current === version) setBusy(false)
     }
   }, [])
 
   const onImported = useCallback((imported: Song, photoView?: StageView) => {
     setLocalSongs(saveLocalSong(imported))
+    ++selectionVersion.current
+    setBusy(false)
+    setLoadError(null)
     setSong(imported)
     setSettings((s) => ({ ...s, loop: null, transpose: 0, ...(photoView ? { view: photoView, hands: 'both', mode: 'wait' } : {}) }))
     setShowImport(false)

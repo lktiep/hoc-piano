@@ -101,9 +101,8 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
     setMinimumMeasures(1)
     setPhoto(URL.createObjectURL(file))
     songId.current = `anh-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
-    if (!title.trim() && !/^(image|img)[_ -]?\d*\.[^.]+$/i.test(file.name)) {
-      setTitle(file.name.replace(/\.[^.]+$/, ''))
-    }
+    const fileTitle = file.name.replace(/\.[^.]+$/, '').trim()
+    setTitle(fileTitle && !/^(image|img)[_ -]?\d*$/i.test(fileTitle) ? fileTitle : 'Bản nhạc đã quét')
   }
 
   const [numerator, denominator] = (meter==='auto' ? detectedMeter ?? '4/4' : meter).split('/').map(Number)
@@ -277,6 +276,19 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
       {draft && (
         <section className="photo-review" ref={reviewRef} aria-label="Duyệt bản nhạc từ ảnh">
           <h3>Đối chiếu bản nhạc</h3>
+          <div className="photo-options photo-song-details">
+            <label className="field">Tên bản nhạc
+              <input value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label className="field">Tốc độ (BPM)
+              <input type="number" min="30" max="300" value={bpm} onChange={(e) => setBpm(e.target.value === '' ? '' : e.target.valueAsNumber)} />
+            </label>
+          </div>
+          <div className="photo-actions">
+            <button className="btn" disabled={!valid} onClick={() => downloadSongJson(song())}>Tải JSON</button>
+            <button className="btn" disabled={!valid} onClick={() => save('fall')}>Lưu và luyện nốt rơi</button>
+            <button className="btn btn-primary" disabled={!valid} onClick={() => save('sheet')}>Lưu và mở bản nhạc</button>
+          </div>
           <p>Bấm trực tiếp vào nốt trên khuông để sửa. Dùng ảnh gốc để kiểm tra nốt, trường độ và những chỗ còn thiếu.</p>
           <div className="photo-compare">
             <section className="photo-pane" aria-label="Ảnh gốc">
@@ -357,19 +369,6 @@ export const PhotoImport = memo(function PhotoImport({ onImported }: { onImporte
               )}
               <button className="btn btn-sm photo-add-bar" onClick={() => setMinimumMeasures(timeline.measureCount + 1)}>＋ Thêm ô nhịp</button>
             </section>
-          </div>
-          <div className="photo-options photo-song-details">
-            <label className="field">Tên bản nhạc
-              <input value={title} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label className="field">Tốc độ (BPM)
-              <input type="number" min="30" max="300" value={bpm} onChange={(e) => setBpm(e.target.value === '' ? '' : e.target.valueAsNumber)} />
-            </label>
-          </div>
-          <div className="photo-actions">
-            <button className="btn" disabled={!valid} onClick={() => downloadSongJson(song())}>Tải JSON</button>
-            <button className="btn" disabled={!valid} onClick={() => save('fall')}>Lưu và luyện nốt rơi</button>
-            <button className="btn btn-primary" disabled={!valid} onClick={() => save('sheet')}>Lưu và mở bản nhạc</button>
           </div>
         </section>
       )}
